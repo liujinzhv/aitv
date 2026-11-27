@@ -2,15 +2,15 @@ package com.aitv.launcher.update
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.DownloadManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.aitv.launcher.BuildConfig
@@ -19,15 +19,32 @@ import com.aitv.launcher.R
 import com.aitv.launcher.ui.MainActivity
 import com.aitv.launcher.util.toast
 import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** 后台下载 APK，完成广播到达后直接拉起系统安装器 */
+/**
+ * 应用内直接下载 APK。
+ *
+ * 不使用系统 DownloadManager：部分 Android TV / 模拟器镜像上任务会一直停在
+ * “已入队”状态，Download 目录里只有一个 0 字节占位文件，甚至什么都不生成。
+ * 这里用 OkHttp 自己写文件，边下边更新通知，完成后校验字节数与 APK 文件头，
+ * 再拉起系统安装器；无法自动安装时仍走“手动安装”兜底。
+ */
 object UpdateDownloader {
 
     private const val MIME_APK = "application/vnd.android.package-archive"
     private const val CHANNEL_ID = "app_update"
     private const val NOTIFICATION_ID = 4701
+    private const val MIN_APK_BYTES = 1024L * 1024L
+    private const val UA =
+        "Mozilla/5.0 (Linux; Android 8.0.0; SmartTV) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-    /** “去下载”入口：DownloadManager 负责后台下载和通知栏进度 */
+    private val downloading = AtomicBoolean(false)
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
     fun start(activity: Activity, release: GiteeUpdate.Release) {
         val url = release.apkUrl
         if (url.isNullOrBlank()) {
@@ -38,75 +55,131 @@ object UpdateDownloader {
             )
             return
         }
-        val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val fileName = fileNameFor(release.tag)
-        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        runCatching { if (!dir.exists()) dir.mkdirs() }
-        val target = File(dir, fileName)
-        // 同名旧包先删掉，否则 DownloadManager 会因目标已存在而失败
-        runCatching { if (target.exists()) target.delete() }
-
-        val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("智慧家庭TV ${release.tag}")
-            .setDescription("正在后台下载新版本，完成后自动安装")
-            .setMimeType(MIME_APK)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(false)
-            .addRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android 8.0.0; SmartTV)")
-        val id = runCatching { manager.enqueue(request) }.getOrElse {
-            activity.toast("下载任务创建失败：${it.message ?: "存储不可用"}")
+        if (!downloading.compareAndSet(false, true)) {
+            activity.toast("新版本正在下载，请稍候")
             return
         }
 
-        Prefs.pendingDownloadId = id
+        val fileName = fileNameFor(release.tag)
+        val target = targetFile(activity, fileName)
+        if (target == null) {
+            downloading.set(false)
+            activity.toast("下载失败：Download 目录不可写")
+            return
+        }
+
+        Prefs.pendingDownloadId = 0L
         Prefs.pendingApkPath = target.absolutePath
         Prefs.lastApkPath = target.absolutePath
-        activity.toast("已开始后台下载，完成后自动打开安装")
-    }
+        Prefs.manualInstallNotice = false
+        Prefs.installAttemptVersion = ""
 
-    /** 下载完成广播：校验任务 id，成功则自动安装 */
-    fun onComplete(context: Context, downloadId: Long) {
-        if (downloadId <= 0L || downloadId != Prefs.pendingDownloadId) return
-        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        var status = -1
-        var localPath = ""
-        runCatching {
-            manager.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
-                if (cursor.moveToFirst()) {
-                    status = cursor.getInt(
-                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+        notifyProgress(activity, 0, 0, "正在连接 Gitee…")
+        activity.toast("已开始后台下载，完成后自动打开安装")
+
+        val appContext = activity.applicationContext
+        worker.execute {
+            try {
+                download(url, target) { read, total ->
+                    val percent = if (total > 0) ((read * 100) / total).toInt() else -1
+                    val text = if (total > 0) {
+                        "${formatBytes(read)} / ${formatBytes(total)}"
+                    } else {
+                        formatBytes(read)
+                    }
+                    notifyProgress(appContext, percent, read, text)
+                }
+                if (target.length() < MIN_APK_BYTES || !looksLikeApk(target)) {
+                    throw IllegalStateException(
+                        "下载文件不是完整 APK（${target.length()} 字节）"
                     )
-                    localPath = cursor.getString(
-                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)
-                    ).orEmpty()
+                }
+                downloading.set(false)
+                Prefs.pendingDownloadId = -1L
+                Prefs.pendingApkPath = target.absolutePath
+                Prefs.lastApkPath = target.absolutePath
+                Prefs.manualInstallNotice = true
+                main.post {
+                    Toast.makeText(
+                        appContext,
+                        "新版本已下载：${target.name}（${formatBytes(target.length())}）",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    notifyDownloaded(appContext, target)
+                    val host = if (activity.isFinishing || activity.isDestroyed) {
+                        appContext
+                    } else {
+                        activity
+                    }
+                    if (install(host, target)) {
+                        Prefs.pendingApkPath = ""
+                    }
+                }
+            } catch (t: Throwable) {
+                downloading.set(false)
+                runCatching { if (target.exists()) target.delete() }
+                Prefs.pendingDownloadId = -1L
+                Prefs.pendingApkPath = ""
+                Prefs.manualInstallNotice = false
+                main.post {
+                    cancelNotification(appContext)
+                    Toast.makeText(
+                        appContext,
+                        "新版本下载失败：${t.message ?: "网络异常"}",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
+    }
 
-        when (status) {
-            DownloadManager.STATUS_SUCCESSFUL -> {
-                val path = Uri.parse(localPath).path?.takeIf { it.isNotBlank() }
-                    ?: Prefs.pendingApkPath
-                val file = File(path)
-                Prefs.pendingDownloadId = -1L
-                if (!file.exists() || !file.canRead()) {
-                    Prefs.pendingApkPath = ""
-                    return
-                }
-                Prefs.pendingApkPath = file.absolutePath
-                Prefs.lastApkPath = file.absolutePath
-                Prefs.manualInstallNotice = true
-                notifyDownloaded(context, file)
-                if (install(context, file)) {
-                    Prefs.pendingApkPath = ""
+    private fun download(
+        url: String,
+        target: File,
+        onProgress: (read: Long, total: Long) -> Unit
+    ) {
+        val client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .header("Accept", "*/*")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("HTTP ${response.code}")
+            val body = response.body ?: error("服务器返回空响应")
+            val total = body.contentLength()
+            if (total in 1 until MIN_APK_BYTES) {
+                error("服务器返回 ${total} 字节，不是 APK 文件")
+            }
+            var lastNotify = 0L
+            var readTotal = 0L
+            body.byteStream().use { input ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                        readTotal += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastNotify >= 500 || (total > 0 && readTotal >= total)) {
+                            lastNotify = now
+                            onProgress(readTotal, total)
+                        }
+                    }
+                    output.fd.sync()
                 }
             }
-            DownloadManager.STATUS_FAILED -> {
-                Prefs.pendingDownloadId = -1L
-                Prefs.pendingApkPath = ""
-                Toast.makeText(context, "新版本下载失败，请重试", Toast.LENGTH_LONG).show()
+            if (total > 0 && readTotal != total) {
+                error("下载不完整：$readTotal / $total 字节")
+            }
+            if (readTotal < MIN_APK_BYTES) {
+                error("下载文件过小：$readTotal 字节")
             }
         }
     }
@@ -120,8 +193,6 @@ object UpdateDownloader {
             Prefs.pendingApkPath = ""
             return
         }
-        // 不额外判断 canRequestPackageInstalls：交给系统安装器自己处理
-        // “安装未知应用”授权，避免部分电视没有标准的授权设置页导致无法继续
         if (install(activity, file)) {
             Prefs.pendingApkPath = ""
         }
@@ -139,7 +210,6 @@ object UpdateDownloader {
             return true
         }
         if (BuildConfig.VERSION_NAME != attempted) {
-            // 安装成功，应用已被新版本替换
             Prefs.installAttemptVersion = ""
             Prefs.manualInstallNotice = false
             Prefs.lastApkPath = ""
@@ -182,11 +252,26 @@ object UpdateDownloader {
             .show()
     }
 
+    private fun notifyProgress(context: Context, percent: Int, bytes: Long, detail: String) {
+        val manager = notificationManager(context)
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("正在下载 智慧家庭TV 新版本")
+            .setContentText(detail)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+        if (percent in 0..100) {
+            builder.setProgress(100, percent, false)
+            builder.setSubText("$percent%")
+        } else {
+            builder.setProgress(0, 0, true)
+            builder.setSubText(formatBytes(bytes))
+        }
+        manager.notify(NOTIFICATION_ID, builder.build())
+    }
+
     private fun notifyDownloaded(context: Context, file: File) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_DEFAULT)
-        )
+        val manager = notificationManager(context)
         val open = PendingIntent.getActivity(
             context,
             0,
@@ -194,7 +279,8 @@ object UpdateDownloader {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val text = "已保存到“下载”目录：${file.name}。若未自动弹出安装界面，请手动打开安装。"
+        val text = "已保存 ${formatBytes(file.length())}，路径“下载”目录：${file.name}。" +
+            "若未自动弹出安装界面，请手动打开安装。"
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("新版本已下载")
@@ -204,6 +290,14 @@ object UpdateDownloader {
             .setAutoCancel(true)
             .build()
         manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun notificationManager(context: Context): NotificationManager {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_LOW)
+        )
+        return manager
     }
 
     private fun cancelNotification(context: Context) {
@@ -234,9 +328,49 @@ object UpdateDownloader {
         false
     }
 
+    /** 优先写公共 Download 目录；电视/模拟器不允许时回退到应用专属目录 */
+    private fun targetFile(context: Context, fileName: String): File? {
+        val publicDir = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS
+        )
+        val publicFile = File(publicDir, fileName)
+        val publicOk = runCatching {
+            publicDir.mkdirs()
+            if (publicFile.exists()) publicFile.delete()
+            FileOutputStream(publicFile).use { it.write(0) }
+            publicFile.delete()
+            true
+        }.getOrDefault(false)
+        if (publicOk) return publicFile
+
+        val appDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: File(context.filesDir, "downloads")
+        appDir.mkdirs()
+        val appFile = File(appDir, fileName)
+        runCatching { if (appFile.exists()) appFile.delete() }
+        return appFile
+    }
+
+    private fun looksLikeApk(file: File): Boolean {
+        if (file.length() < MIN_APK_BYTES) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val head = ByteArray(4)
+                if (input.read(head) != 4) return@use false
+                head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() &&
+                    head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
+        bytes >= 1024L -> String.format("%.0f KB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+
     private fun fileNameFor(tag: String): String {
         val safe = tag.replace(Regex("[^A-Za-z0-9._-]"), "_")
         return "smarttv-$safe-tvapp.apk"
     }
 }
-
