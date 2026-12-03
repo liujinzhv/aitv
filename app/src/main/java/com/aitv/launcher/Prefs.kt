@@ -137,6 +137,21 @@ object Prefs {
         get() = sp.getString("lock_pin", "1234") ?: "1234"
         set(value) = sp.edit().putString("lock_pin", value.trim()).apply()
 
+    /** 主页空闲时自动播放相册（仅在未开启智慧锁屏时生效） */
+    var idlePlayEnabled: Boolean
+        get() = sp.getBoolean("idle_play_enabled", true)
+        set(value) = sp.edit().putBoolean("idle_play_enabled", value).apply()
+
+    /** 空闲多少分钟后开始轮播 */
+    var idlePlayMinutes: Int
+        get() = sp.getInt("idle_play_minutes", 3).coerceIn(1, 60)
+        set(value) = sp.edit().putInt("idle_play_minutes", value.coerceIn(1, 60)).apply()
+
+    /** 每张照片停留秒数 */
+    var idleSlideSeconds: Int
+        get() = sp.getInt("idle_slide_seconds", 8).coerceIn(4, 30)
+        set(value) = sp.edit().putInt("idle_slide_seconds", value.coerceIn(4, 30)).apply()
+
     /** 电视开机后是否立即进入智慧锁屏 */
     var lockOnBoot: Boolean
         get() = sp.getBoolean("lock_on_boot", true)

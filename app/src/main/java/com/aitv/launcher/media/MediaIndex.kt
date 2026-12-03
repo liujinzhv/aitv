@@ -1,17 +1,15 @@
 package com.aitv.launcher.media
 
 import android.content.ContentValues
-import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
-import com.aitv.launcher.App
+import com.aitv.launcher.data.AppDb
 import com.aitv.launcher.model.AudioTrack
 import com.aitv.launcher.model.PhotoItem
 import com.aitv.launcher.model.VideoItem
 import com.aitv.launcher.model.LiveChannel
 
 /**
- * 媒体索引库。
+ * 媒体索引（表在应用公共库 mytv.db 中，见 [AppDb]）。
  *
  * 只存"索引/元数据"，媒体文件、封面和台标仍然留在本地文件系统：
  * - media_index：歌曲、视频、照片，一行一个文件，按 path 去重；
@@ -21,9 +19,6 @@ import com.aitv.launcher.model.LiveChannel
  * 页面只查库，不再遍历文件；上传时按单个文件 upsert；设置里手动扫描才全量重建。
  */
 object MediaIndex {
-
-    private const val DB_NAME = "mytv_index.db"
-    private const val DB_VERSION = 2
 
     data class Counts(val audio: Int, val video: Int, val photo: Int) {
         val total: Int get() = audio + video + photo
@@ -42,77 +37,7 @@ object MediaIndex {
 
     private val writeLock = Any()
 
-    private class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, DB_NAME, null, DB_VERSION) {
-        override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL(
-                """
-                CREATE TABLE media_index (
-                    path TEXT PRIMARY KEY,
-                    kind TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    artist TEXT,
-                    album TEXT,
-                    tag_title TEXT,
-                    tag_artist TEXT,
-                    duration_ms INTEGER NOT NULL DEFAULT 0,
-                    year INTEGER NOT NULL DEFAULT 0,
-                    season INTEGER NOT NULL DEFAULT 0,
-                    episode INTEGER NOT NULL DEFAULT 0,
-                    width INTEGER NOT NULL DEFAULT 0,
-                    height INTEGER NOT NULL DEFAULT 0,
-                    size INTEGER NOT NULL DEFAULT 0,
-                    modified INTEGER NOT NULL DEFAULT 0,
-                    taken_at INTEGER NOT NULL DEFAULT 0,
-                    poster_path TEXT,
-                    thumb_path TEXT,
-                    metadata_loaded INTEGER NOT NULL DEFAULT 0,
-                    missing INTEGER NOT NULL DEFAULT 0
-                )
-                """.trimIndent()
-            )
-            db.execSQL("CREATE INDEX idx_media_kind_missing ON media_index(kind, missing)")
-            db.execSQL(
-                """
-                CREATE TABLE live_channel (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name TEXT NOT NULL,
-                    url TEXT NOT NULL,
-                    group_name TEXT NOT NULL DEFAULT '',
-                    logo TEXT,
-                    logo_path TEXT,
-                    logo_tries INTEGER NOT NULL DEFAULT 0,
-                    sort_index INTEGER NOT NULL DEFAULT 0
-                )
-                """.trimIndent()
-            )
-            db.execSQL(
-                """
-                CREATE TABLE meta (
-                    key TEXT PRIMARY KEY,
-                    value TEXT
-                )
-                """.trimIndent()
-            )
-        }
-
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // 索引库随时可由全量扫描重建，版本升级直接重建即可
-            db.execSQL("DROP TABLE IF EXISTS media_index")
-            db.execSQL("DROP TABLE IF EXISTS live_channel")
-            db.execSQL("DROP TABLE IF EXISTS meta")
-            onCreate(db)
-        }
-
-        override fun onOpen(db: SQLiteDatabase) {
-            super.onOpen(db)
-            // 老库补列：台标尝试次数，避免升级数据库时把频道和台标缓存一起丢掉
-            runCatching {
-                db.execSQL("ALTER TABLE live_channel ADD COLUMN logo_tries INTEGER NOT NULL DEFAULT 0")
-            }
-        }
-    }
-
-    private val helper: Db by lazy { Db(App.ctx) }
+    private fun db(): SQLiteDatabase = AppDb.db()
 
     fun meta(key: String): String? = read { db ->
         db.query("meta", arrayOf("value"), "key=?", arrayOf(key), null, null, null)?.use { c ->
@@ -660,13 +585,13 @@ object MediaIndex {
 
     private inline fun <T> read(block: (SQLiteDatabase) -> T): T {
         synchronized(writeLock) {
-            return block(helper.readableDatabase)
+            return block(db())
         }
     }
 
     private inline fun <T> write(block: (SQLiteDatabase) -> T): T {
         synchronized(writeLock) {
-            return block(helper.writableDatabase)
+            return block(db())
         }
     }
 }

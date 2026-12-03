@@ -11,6 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -23,6 +26,7 @@ import com.aitv.launcher.Prefs
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityMainBinding
 import com.aitv.launcher.databinding.ViewFeatureCardBinding
+import com.aitv.launcher.media.MediaIndex
 import com.aitv.launcher.update.UpdateDownloader
 import com.aitv.launcher.update.UpdatePrompt
 import com.aitv.launcher.util.SystemWallpaper
@@ -50,6 +54,33 @@ class MainActivity : Activity() {
     private var lightHome = false
     private var wallpaperPlayer: ExoPlayer? = null
     private var playingWallpaperPath = ""
+
+    /** 最近一次按键/触摸时间，用于空闲相册轮播 */
+    private var lastInteractionAt = SystemClock.elapsedRealtime()
+    private var slideshowLaunching = false
+
+    /** 每 10 秒检查一次是否长时间没动，满足条件就进相册轮播 */
+    private val idleTick = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            val enabled = Prefs.idlePlayEnabled && !Prefs.lockEnabled && !slideshowLaunching
+            val idleMs = SystemClock.elapsedRealtime() - lastInteractionAt
+            if (enabled && idleMs >= Prefs.idlePlayMinutes * 60_000L) {
+                slideshowLaunching = true
+                lastInteractionAt = SystemClock.elapsedRealtime()
+                Thread {
+                    val count = runCatching { MediaIndex.photos().size }.getOrDefault(0)
+                    runOnUiThread {
+                        slideshowLaunching = false
+                        if (count > 0 && !isFinishing && hasWindowFocus()) {
+                            startActivity(Intent(this@MainActivity, IdleSlideshowActivity::class.java))
+                        }
+                    }
+                }.start()
+            }
+            handler.postDelayed(this, 10_000L)
+        }
+    }
 
     /** 首页启动 2.5 秒后从 Gitee 查一次发布版本，避免和首屏渲染抢资源 */
     private val updateCheckTick = Runnable {
@@ -93,12 +124,16 @@ class MainActivity : Activity() {
         if (manualInstall || Prefs.pendingApkPath.isNotBlank()) return
         handler.removeCallbacks(updateCheckTick)
         handler.postDelayed(updateCheckTick, 2500L)
+        lastInteractionAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(idleTick)
+        handler.postDelayed(idleTick, 10_000L)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(clockTick)
         handler.removeCallbacks(updateCheckTick)
+        handler.removeCallbacks(idleTick)
         // 电视只有有限路硬解：进视频/相册前必须把壁纸播放器连同解码器一起释放，
         // 只 pause 仍占着 MediaCodec，再开播放器会卡在 5 秒左右无法继续解码。
         releaseVideoWallpaper()
@@ -118,6 +153,17 @@ class MainActivity : Activity() {
     @Deprecated("Launcher 不响应返回键")
     override fun onBackPressed() {
         // 桌面上按返回键不退出
+    }
+
+    /** 任何按键都算"有人在用"，重新计时，避免看视频/翻页时被相册打断 */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInteractionAt = SystemClock.elapsedRealtime()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        lastInteractionAt = SystemClock.elapsedRealtime()
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun updateClock() {
@@ -355,6 +401,10 @@ class MainActivity : Activity() {
 
         addCard("应用", R.drawable.ic_apps, 0xFF12524C.toInt(), 0xFF2AA79B.toInt()) {
             startActivity(Intent(this, AllAppsActivity::class.java))
+        }
+
+        addCard("成长", R.drawable.ic_growth, 0xFF1C513E.toInt(), 0xFF35A47A.toInt()) {
+            startActivity(Intent(this, GrowthActivity::class.java))
         }
 
         addCard("设置", R.drawable.ic_settings, 0xFF2A3038.toInt(), 0xFF556171.toInt()) {

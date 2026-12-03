@@ -1,0 +1,128 @@
+package com.aitv.launcher.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
+import com.aitv.launcher.R
+import com.aitv.launcher.databinding.ActivityGrowthBinding
+import com.aitv.launcher.databinding.ItemGrowthModuleBinding
+import com.aitv.launcher.growth.GrowthStore
+import com.aitv.launcher.util.dp
+import com.aitv.launcher.util.focusScale
+import com.aitv.launcher.util.immersive
+import com.aitv.launcher.util.keepScreenOn
+import com.aitv.launcher.util.lightPageChrome
+import com.aitv.launcher.util.toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** 成长首页：萌宠家园 / 开心农场 / 成长故事 / 家长设置 */
+class GrowthActivity : Activity() {
+
+    private lateinit var binding: ActivityGrowthBinding
+    private var focusSettled = false
+
+    private data class Module(
+        val title: String,
+        val desc: String,
+        val icon: Int,
+        val color: Int,
+        val soft: Int,
+        val onClick: () -> Unit
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityGrowthBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        immersive()
+        lightPageChrome()
+        keepScreenOn()
+
+        val date = SimpleDateFormat("M月d日 EEEE", Locale.CHINA).format(Date())
+        binding.growthDate.text = date
+        buildModules()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        focusSettled = false
+        val pets = GrowthStore.pets()
+        binding.growthSubtitle.text = if (pets.isEmpty()) {
+            "还没有宠物，先去家长设置里领养一只吧"
+        } else {
+            "本学期 ${GrowthStore.semesterStart()} 开始 · 家里有 ${pets.size} 只小宠物"
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !focusSettled) {
+            focusSettled = true
+            binding.rowTop.getChildAt(0)?.requestFocus()
+        }
+    }
+
+    private fun buildModules() {
+        binding.rowTop.removeAllViews()
+        binding.rowBottom.removeAllViews()
+
+        val modules = listOf(
+            Module(
+                "萌宠家园",
+                "按时上学才有饭吃，按时写作业才会长大；考试考得好还能解锁新皮肤",
+                R.drawable.ic_paw,
+                ContextCompat.getColor(this, R.color.growth_green),
+                ContextCompat.getColor(this, R.color.growth_green_soft)
+            ) { startActivity(Intent(this, PetHomeActivity::class.java)) },
+            Module(
+                "开心农场",
+                "用成长星星换种子，给宠物种口粮；正在开垦中，暂未开放",
+                R.drawable.ic_farm,
+                ContextCompat.getColor(this, R.color.growth_amber),
+                ContextCompat.getColor(this, R.color.growth_amber_soft)
+            ) { startActivity(Intent(this, FarmActivity::class.java)) },
+            Module(
+                "成长故事",
+                "把这一学期按周串起来：谁按时上学、谁按时写作业，一眼就能看到",
+                R.drawable.ic_story,
+                ContextCompat.getColor(this, R.color.growth_blue),
+                ContextCompat.getColor(this, R.color.growth_blue_soft)
+            ) { startActivity(Intent(this, GrowthStoryActivity::class.java)) },
+            Module(
+                "家长设置",
+                "添加宠物、设置缺粮任务；生成二维码，在手机上批量补交最近 30 天",
+                R.drawable.ic_guardian,
+                ContextCompat.getColor(this, R.color.growth_purple),
+                ContextCompat.getColor(this, R.color.growth_purple_soft)
+            ) { startActivity(Intent(this, ParentGrowthActivity::class.java)) }
+        )
+
+        val rows = listOf(binding.rowTop, binding.rowBottom)
+        modules.forEachIndexed { index, module ->
+            val view = layoutInflater.inflate(R.layout.item_growth_module, rows[index / 2], false)
+            view.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
+            }
+            val card = ItemGrowthModuleBinding.bind(view)
+            card.moduleTitle.text = module.title
+            card.moduleDesc.text = module.desc
+            card.moduleIcon.setImageResource(module.icon)
+            card.moduleIcon.setColorFilter(module.color)
+            card.iconWrap.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(module.soft)
+            }
+            view.focusScale(1.03f, 8f)
+            view.setOnClickListener { module.onClick() }
+            rows[index / 2].addView(view)
+        }
+
+        binding.rowTop.post { binding.rowTop.getChildAt(0)?.requestFocus() }
+    }
+}

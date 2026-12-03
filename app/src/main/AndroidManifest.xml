@@ -116,6 +116,45 @@
             android:theme="@style/LightPageTheme" />
 
         <activity
+            android:name=".ui.GrowthActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/LightPageTheme" />
+
+        <activity
+            android:name=".ui.PetHomeActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/LightPageTheme" />
+
+        <activity
+            android:name=".ui.FarmActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/LightPageTheme" />
+
+        <activity
+            android:name=".ui.GrowthStoryActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/LightPageTheme" />
+
+        <activity
+            android:name=".ui.ParentGrowthActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/LightPageTheme" />
+
+        <activity
+            android:name=".ui.IdleSlideshowActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:theme="@style/SlideshowTheme" />
+
+        <activity
             android:name=".ui.LockScreenActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"

@@ -224,6 +224,43 @@ class SettingsActivity : Activity() {
                 buildRows()
             }
         }
+        addRow(
+            "空闲播放相册",
+            "首页无操作到设定时间后自动全屏轮播相册，按任意键返回主页；智慧锁屏开启时不触发",
+            if (Prefs.idlePlayEnabled) "已开启" else "已关闭"
+        ) {
+            Prefs.idlePlayEnabled = !Prefs.idlePlayEnabled
+            toast(if (Prefs.idlePlayEnabled) "空闲相册轮播已开启" else "空闲相册轮播已关闭")
+            buildRows()
+        }
+        addRow(
+            "空闲多久开始播放",
+            "从最后一次按键或触摸算起，建议 3-10 分钟",
+            "${Prefs.idlePlayMinutes} 分钟"
+        ) {
+            val options = arrayOf(1, 3, 5, 10, 20, 30)
+            AlertDialog.Builder(this)
+                .setTitle("空闲多久开始播放相册")
+                .setItems(options.map { "$it 分钟" }.toTypedArray()) { _, which ->
+                    Prefs.idlePlayMinutes = options[which]
+                    buildRows()
+                }
+                .show()
+        }
+        addRow(
+            "每张照片停留",
+            "轮播时单张照片的停留时长，切换动画会自动轮换淡入、推入、放大、翻页",
+            "${Prefs.idleSlideSeconds} 秒"
+        ) {
+            val options = arrayOf(5, 8, 12, 20, 30)
+            AlertDialog.Builder(this)
+                .setTitle("每张照片停留时长")
+                .setItems(options.map { "$it 秒" }.toTypedArray()) { _, which ->
+                    Prefs.idleSlideSeconds = options[which]
+                    buildRows()
+                }
+                .show()
+        }
         val homeRole = supportsHomeRole()
         addRow(
             "开机进入 智慧家庭TV",
