@@ -4,7 +4,7 @@
 
 > 布局参考 [pengchujin/aerial-tv](https://github.com/pengchujin/aerial-tv) 的卡片式大屏风格：深色渐变、时钟 + 天气、单个功能卡行。首页背景直接使用系统当前桌面壁纸或动态壁纸，更换系统壁纸后自动同步；未设置系统壁纸时回退内置深色渐变。**非首页（直播 / 相册 / 影视 / 音乐 / 全部应用 / 成长 / 设置 / 浏览器 / 下载）为奶白浅色背景 + 深色文字 + 浅蓝焦点**。当前首页有 7 张功能卡，**不再有「常用与收藏」网站/应用横排**。
 
-![智慧家庭TV 首页](docs/screenshots/tv-home-1.3.png)
+![智慧家庭TV 首页](docs/screenshots/tv_home-2.0.1.png)
 
 ## 功能一览
 
@@ -75,7 +75,7 @@ INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES: disable install launcher app not
 adb install -r app-tvapp.apk
 ```
 
-- 包名 `com.aitv.launcher.tvapp`，版本名 `1.5.0-tvapp`，显示名称仍是「智慧家庭TV」；
+- 包名 `com.aitv.launcher.tvapp`，版本名 `2.0.1-tvapp`，显示名称仍是「智慧家庭TV」；
 - 可从电视「全部应用」手动打开，功能完整（含锁屏与上传）；
 - 不能设为默认桌面，按 Home 仍回电视自带桌面；设置里的「开机进入 智慧家庭TV」会提示当前安装包没有桌面入口。
 

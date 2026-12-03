@@ -11,8 +11,8 @@ android {
         applicationId = "com.aitv.launcher"
         minSdk = 26
         targetSdk = 28
-        versionCode = 24
-        versionName = "1.5.0"
+        versionCode = 25
+        versionName = "2.0.1"
     }
 
     buildTypes {
