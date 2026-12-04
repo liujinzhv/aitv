@@ -12,7 +12,7 @@ import com.aitv.launcher.util.keepScreenOn
 import com.aitv.launcher.util.toast
 import java.io.File
 
-class PhotoViewActivity : Activity() {
+class PhotoViewActivity : BaseActivity() {
 
     private lateinit var binding: ActivityPhotoViewBinding
     private var photoPath = ""

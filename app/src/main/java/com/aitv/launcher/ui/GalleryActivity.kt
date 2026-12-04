@@ -33,7 +33,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class GalleryActivity : Activity() {
+class GalleryActivity : BaseActivity() {
 
     private lateinit var binding: ActivityGalleryBinding
     private var loadedOnce = false
@@ -53,7 +53,7 @@ class GalleryActivity : Activity() {
         pickWallpaper = intent.getBooleanExtra(EXTRA_PICK_WALLPAPER, false)
         if (pickWallpaper) {
             binding.titleText.text = "选择壁纸"
-            binding.emptyText.text = "相册还是空的\n先扫码上传一张照片，再来选择壁纸"
+            binding.emptyText.text = "相册还是空的\n先回「媒体」里用上传，传一张照片再回来选壁纸"
         }
 
         val grid = GridLayoutManager(this, 6)
@@ -66,9 +66,6 @@ class GalleryActivity : Activity() {
         binding.photoGrid.layoutManager = grid
         binding.photoGrid.setHasFixedSize(true)
         binding.photoGrid.itemAnimator = null
-        binding.btnUpload.setOnClickListener {
-            QrUploadDialog(this) { load(force = true) }.show()
-        }
         load(force = false)
     }
 
@@ -83,7 +80,7 @@ class GalleryActivity : Activity() {
         binding.pathText.text = if (pickWallpaper) {
             "选择一张照片作为桌面 / 智慧锁屏壁纸\n按 OK 直接应用 · 按返回键取消"
         } else {
-            "按拍摄日期排列 · 按 OK 查看 · 按菜单键删除\n上传目录：" + photoPathText(this)
+            "按拍摄日期排列 · 按 OK 查看 · 长按 OK 删除\n上传目录：" + photoPathText(this)
         }
         val generation = MediaScanner.generation
         Async.io {
@@ -264,14 +261,7 @@ class GalleryAdapter(
                     onDelete(item)
                     true
                 }
-                photoHolder.itemView.setOnKeyListener { _, keyCode, event ->
-                    if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_MENU) {
-                        onDelete(item)
-                        true
-                    } else {
-                        false
-                    }
-                }
+                // 菜单键不再删除；删除只走长按
             }
         }
     }

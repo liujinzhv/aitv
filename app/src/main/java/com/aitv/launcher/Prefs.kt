@@ -9,6 +9,10 @@ object Prefs {
 
     private const val NAME = "mytv_prefs"
 
+    /** 默认大模型：这台电脑上跑的 Ollama，电视和电脑在同一个局域网里 */
+    const val DEFAULT_AI_BASE_URL = "http://192.168.1.15:11434/v1"
+    const val DEFAULT_AI_MODEL = "mimo-v2.6"
+
     private val sp get() = App.ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     var city: String
@@ -128,8 +132,9 @@ object Prefs {
         set(value) = sp.edit().putInt("lock_timeout_min", value.coerceIn(0, 240)).apply()
 
     /** 解锁难度：学前、小班/中班/大班、一年级至九年级、高一至高三 */
+    /** 解锁难度：留空表示跟随孩子年级（多个孩子取最大年级），可在设置里手动指定 */
     var lockDifficulty: String
-        get() = sp.getString("lock_difficulty", "一年级") ?: "一年级"
+        get() = sp.getString("lock_difficulty", "") ?: ""
         set(value) = sp.edit().putString("lock_difficulty", value.trim()).apply()
 
     /** 家长 4 位数字密码，用于忘记答案时绕过 */
@@ -186,4 +191,93 @@ object Prefs {
     var manualInstallNotice: Boolean
         get() = sp.getBoolean("manual_install_notice", false)
         set(value) = sp.edit().putBoolean("manual_install_notice", value).apply()
+
+    /** 大模型服务地址，兼容 OpenAI 风格的 /chat/completions 接口；默认指向本机 Ollama */
+    var aiBaseUrl: String
+        get() = sp.getString("ai_base_url", "").orEmpty().trim().ifBlank { DEFAULT_AI_BASE_URL }
+        set(value) = sp.edit().putString("ai_base_url", value.trim().trimEnd('/')).apply()
+
+    /** 大模型名称，默认是这台电脑上 Ollama 拉下来的模型 */
+    var aiModel: String
+        get() = sp.getString("ai_model", "").orEmpty().trim().ifBlank { DEFAULT_AI_MODEL }
+        set(value) = sp.edit().putString("ai_model", value.trim()).apply()
+
+    /**
+     * 大模型 API Key。
+     * 落盘时做过一次异或 + Base64 变形，避免明文躺在 SharedPreferences 里；
+     * 界面上永远只显示打码后的尾巴，不显示完整 Key。
+     */
+    var aiApiKey: String
+        get() = AiKeyCodec.decode(sp.getString("ai_api_key", "") ?: "")
+        set(value) = sp.edit().putString("ai_api_key", AiKeyCodec.encode(value.trim())).apply()
+
+    /** 小智语音：是否常驻监听唤醒词（默认关闭，需要时到设置里打开） */
+    var voiceWakeEnabled: Boolean
+        get() = sp.getBoolean("voice_wake_enabled", false)
+        set(value) = sp.edit().putBoolean("voice_wake_enabled", value).apply()
+
+    /** 只用于「默认关闭常驻唤醒」这次升级的一次性迁移标记 */
+    var wakeOffMigrated: Boolean
+        get() = sp.getBoolean("wake_off_migrated", false)
+        set(value) = sp.edit().putBoolean("wake_off_migrated", value).apply()
+
+    /** 唤醒词，默认「小智」；识别时连同常见同音写法一起匹配 */
+    var voiceWakeWord: String
+        get() = sp.getString("voice_wake_word", "小智") ?: "小智"
+        set(value) = sp.edit().putString("voice_wake_word", value.trim()).apply()
+
+    /** 识别方式：system 系统语音识别 / cloud 云端识别（OpenAI 兼容 /audio/transcriptions） */
+    var voiceAsrMode: String
+        get() = sp.getString("voice_asr_mode", "system") ?: "system"
+        set(value) = sp.edit().putString("voice_asr_mode", value.trim()).apply()
+
+    /** 云端识别模型名，例如 whisper-1、FunAudioLLM/SenseVoiceSmall */
+    var voiceAsrModel: String
+        get() = sp.getString("voice_asr_model", "whisper-1") ?: "whisper-1"
+        set(value) = sp.edit().putString("voice_asr_model", value.trim()).apply()
+
+    /** 唤醒和执行指令时是否语音播报 */
+    var voiceTtsEnabled: Boolean
+        get() = sp.getBoolean("voice_tts_enabled", true)
+        set(value) = sp.edit().putBoolean("voice_tts_enabled", value).apply()
+
+    /**
+     * 本地规则听不出来时，把整句话交给设置页里配置的大模型去理解。
+     * 常见指令（换台、音量、打开页面）仍然走本地规则，保证响应速度。
+     */
+    var voiceAiEnabled: Boolean
+        get() = sp.getBoolean("voice_ai_enabled", true)
+        set(value) = sp.edit().putBoolean("voice_ai_enabled", value).apply()
+
+    /** 给设置页用的打码展示：sk-abcd****wxyz 这种形式 */
+    fun maskedAiKey(): String {
+        val key = aiApiKey
+        if (key.isBlank()) return "未配置"
+        if (key.length <= 8) return "****"
+        return key.take(4) + "****" + key.takeLast(4)
+    }
 }
+
+/** Key 的落盘变形，只为不出现明文，不做安全承诺 */
+internal object AiKeyCodec {
+
+    private const val SALT = 0x5A
+
+    fun encode(raw: String): String {
+        if (raw.isEmpty()) return ""
+        val bytes = raw.toByteArray(Charsets.UTF_8)
+        val mixed = ByteArray(bytes.size) { (bytes[it].toInt() xor SALT).toByte() }
+        return android.util.Base64.encodeToString(mixed, android.util.Base64.NO_WRAP)
+    }
+
+    fun decode(stored: String): String {
+        if (stored.isEmpty()) return ""
+        return try {
+            val mixed = android.util.Base64.decode(stored, android.util.Base64.NO_WRAP)
+            String(ByteArray(mixed.size) { (mixed[it].toInt() xor SALT).toByte() }, Charsets.UTF_8)
+        } catch (t: Throwable) {
+            ""
+        }
+    }
+}
+

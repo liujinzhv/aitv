@@ -46,7 +46,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : BaseActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val handler = Handler(Looper.getMainLooper())
@@ -96,6 +96,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 调试 / 自动化：把一段文本当作语音识别结果，直接走小智的执行链路
+        val voiceText = intent?.getStringExtra(VoiceActivity.EXTRA_TEXT)
+        if (!voiceText.isNullOrBlank()) {
+            VoiceActivity.openWithText(this, voiceText)
+        }
         // 以桌面身份透出系统壁纸：静态和动态壁纸都由系统自己绘制，更换后自动同步
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -105,11 +110,29 @@ class MainActivity : Activity() {
         immersive()
         keepScreenOn()
         requestStoragePermission()
+        // 离线语音模型落地 + 调试自检（只有放了 asr_test.wav 才会跑）
+        com.aitv.launcher.voice.VoskModel.prepare(this)
+        com.aitv.launcher.voice.VoskSelfTest.runIfRequested(this)
+        com.aitv.launcher.voice.VoskSelfTest.recordIfRequested(this)
+        com.aitv.launcher.voice.VoskSelfTest.probeIfRequested(this)
+        com.aitv.launcher.voice.DebugPlayer.playIfRequested(this)
 
         updateClock()
         buildFeatureCards()
         binding.featureRow.post {
             binding.featureRow.getChildAt(0)?.requestFocus()
+        }
+
+        // 调试：主界面在前台时直接从 Activity 打开语音面板，用于和「服务拉起」对比
+        runCatching {
+            val dir = getExternalFilesDir(null) ?: return@runCatching
+            if (java.io.File(dir, "voice_dbg.on").exists()) {
+                com.aitv.launcher.App.log("调试：从 MainActivity 打开语音面板")
+                handler.postDelayed({
+                    runCatching { VoiceActivity.open(this) }
+                        .onFailure { com.aitv.launcher.App.logWarn("调试：面板打开失败", it) }
+                }, 2500)
+            }
         }
     }
 
@@ -127,6 +150,10 @@ class MainActivity : Activity() {
         lastInteractionAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(idleTick)
         handler.postDelayed(idleTick, 10_000L)
+        // 小智常驻唤醒：开着开关且已授权麦克风就确保服务在跑
+        if (Prefs.voiceWakeEnabled && hasMicPermission()) {
+            com.aitv.launcher.voice.WakeService.start(this)
+        }
     }
 
     override fun onPause() {
@@ -147,7 +174,12 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         updateWeather(force = false)
+        val voiceText = intent.getStringExtra(VoiceActivity.EXTRA_TEXT)
+        if (!voiceText.isNullOrBlank()) {
+            VoiceActivity.openWithText(this, voiceText)
+        }
     }
 
     @Deprecated("Launcher 不响应返回键")
@@ -158,6 +190,13 @@ class MainActivity : Activity() {
     /** 任何按键都算"有人在用"，重新计时，避免看视频/翻页时被相册打断 */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         lastInteractionAt = SystemClock.elapsedRealtime()
+        // 遥控器语音键：直接开小智面板，顺着遥控器说话就行
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST || event.keyCode == 231)
+        ) {
+            VoiceActivity.open(this)
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -207,6 +246,9 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun hasMicPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
     private fun requestStoragePermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val needed = mutableListOf<String>()
@@ -218,6 +260,10 @@ class MainActivity : Activity() {
         }
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        // 小智要听声音，装机第一次就把麦克风权限要下来
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO)
         }
         if (needed.isNotEmpty()) {
             requestPermissions(needed.toTypedArray(), REQUEST_STORAGE)
@@ -240,6 +286,10 @@ class MainActivity : Activity() {
             if (storageDenied) {
                 toast("未授予存储权限，音乐 / 视频 / 相册将无法扫描")
             }
+        }
+        // 麦克风一授权就把小智的常驻监听拉起来，不用再进设置点一次
+        if (hasMicPermission() && Prefs.voiceWakeEnabled) {
+            com.aitv.launcher.voice.WakeService.start(this)
         }
     }
 
@@ -387,24 +437,16 @@ class MainActivity : Activity() {
             startActivity(Intent(this, LiveActivity::class.java))
         }
 
-        addCard("视频", R.drawable.ic_video, 0xFF123C66.toInt(), 0xFF2D7BD6.toInt()) {
-            startActivity(Intent(this, VideoActivity::class.java))
-        }
-
-        addCard("相册", R.drawable.ic_photo, 0xFF7A3A16.toInt(), 0xFFD9803A.toInt()) {
-            startActivity(Intent(this, GalleryActivity::class.java))
-        }
-
-        addCard("音乐", R.drawable.ic_music, 0xFF4A2E86.toInt(), 0xFF8B5CF6.toInt()) {
-            startActivity(Intent(this, MusicActivity::class.java))
-        }
-
-        addCard("应用", R.drawable.ic_apps, 0xFF12524C.toInt(), 0xFF2AA79B.toInt()) {
-            startActivity(Intent(this, AllAppsActivity::class.java))
+        addCard("媒体", R.drawable.ic_media, 0xFF123C66.toInt(), 0xFF2D7BD6.toInt()) {
+            startActivity(Intent(this, MediaActivity::class.java))
         }
 
         addCard("成长", R.drawable.ic_growth, 0xFF1C513E.toInt(), 0xFF35A47A.toInt()) {
             startActivity(Intent(this, GrowthActivity::class.java))
+        }
+
+        addCard("应用", R.drawable.ic_apps, 0xFF12524C.toInt(), 0xFF2AA79B.toInt()) {
+            startActivity(Intent(this, AllAppsActivity::class.java))
         }
 
         addCard("设置", R.drawable.ic_settings, 0xFF2A3038.toInt(), 0xFF556171.toInt()) {
@@ -475,3 +517,4 @@ class MainActivity : Activity() {
         private const val WEATHER_TTL = 30 * 60 * 1000L
     }
 }
+

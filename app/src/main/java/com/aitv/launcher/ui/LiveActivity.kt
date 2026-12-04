@@ -28,12 +28,37 @@ import com.aitv.launcher.util.keepScreenOn
  * 大屏直播频道墙：先展示本地缓存，再后台刷新直播源；
  * 台标图片和频道信息都会落盘，断网或重启后仍能快速打开。
  */
-class LiveActivity : Activity() {
+class LiveActivity : BaseActivity() {
 
     private lateinit var binding: ActivityLiveBinding
     private lateinit var adapter: LiveWallAdapter
     private var channels: List<LiveChannel> = emptyList()
     private var logoJobStarted = false
+
+    /** 语音指令带过来的频道名，等频道加载完再自动播 */
+    private var pendingChannelName: String = ""
+
+    /** 语音「上/下一台」的广播接收器 */
+    private val voiceReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != com.aitv.launcher.voice.VoiceExecutor.LIVE_ACTION) return
+            val list = channels
+            if (list.isEmpty()) {
+                Toast.makeText(this@LiveActivity, "频道还没加载完", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val current = list.indexOfFirst { it.url == adapter.activeUrl }
+            val cmd = intent.getStringExtra(com.aitv.launcher.voice.VoiceExecutor.LIVE_CMD)
+            val next = when (cmd) {
+                com.aitv.launcher.voice.VoiceExecutor.LIVE_CMD_NEXT ->
+                    if (current < 0) 0 else (current + 1) % list.size
+                com.aitv.launcher.voice.VoiceExecutor.LIVE_CMD_PREV ->
+                    if (current < 0) list.size - 1 else (current - 1 + list.size) % list.size
+                else -> return
+            }
+            play(list[next])
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +67,14 @@ class LiveActivity : Activity() {
         immersive()
         lightPageChrome()
         keepScreenOn()
+        pendingChannelName = intent?.getStringExtra(EXTRA_CHANNEL_NAME).orEmpty()
+        alive = true
+        runCatching {
+            registerReceiver(
+                voiceReceiver,
+                android.content.IntentFilter(com.aitv.launcher.voice.VoiceExecutor.LIVE_ACTION)
+            )
+        }
 
         adapter = LiveWallAdapter(
             onClick = { channel -> play(channel) },
@@ -133,6 +166,37 @@ class LiveActivity : Activity() {
         binding.channelGrid.visibility = View.VISIBLE
         adapter.submit(rows, favoriteUrls)
         if (focusUrl != null) focusChannel(focusUrl) else focusFirstChannel()
+
+        // 语音点播：频道列表就绪后直接开播
+        if (pendingChannelName.isNotBlank()) {
+            val wanted = pendingChannelName
+            pendingChannelName = ""
+            val target = findChannel(wanted)
+            if (target != null) {
+                binding.channelGrid.postDelayed({ play(target) }, 260)
+            } else {
+                Toast.makeText(this, "没找到频道：$wanted", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** 按名字找频道：「CCTV1」「央视一台」「湖南卫视」都能命中 */
+    private fun findChannel(keyword: String): LiveChannel? {
+        val key = keyword.replace(" ", "").replace("台", "").replace("频道", "")
+        if (key.isBlank()) return null
+        fun norm(s: String) = s.replace(" ", "").replace("台", "").replace("频道", "").lowercase()
+
+        channels.firstOrNull { norm(it.name) == norm(key) }?.let { return it }
+        channels.firstOrNull { norm(it.name).contains(norm(key)) }?.let { return it }
+        channels.firstOrNull { norm(key).contains(norm(it.name)) && it.name.length >= 2 }?.let { return it }
+
+        // CCTV1 / cctv-1 / 中央1台 这类写法归一化后再比一次
+        val digits = Regex("(\\d+)").find(key)?.groupValues?.get(1)
+        val isCctv = key.contains("cctv", true) || key.contains("央视") || key.contains("中央")
+        if (digits != null && isCctv) {
+            return channels.firstOrNull { norm(it.name).let { n -> n.contains("cctv") || n.contains("央视") || n.contains("中央") } && norm(it.name).contains(digits) }
+        }
+        return null
     }
 
     private fun toggleFavorite(channel: LiveChannel) {
@@ -243,6 +307,23 @@ class LiveActivity : Activity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onDestroy() {
+        alive = false
+        runCatching { unregisterReceiver(voiceReceiver) }
+        super.onDestroy()
+    }
+
+    companion object {
+        /** 语音点播：带频道名打开直播页，加载完自动播 */
+        const val EXTRA_CHANNEL_NAME = "voice_channel_name"
+
+        @Volatile
+        private var alive = false
+
+        /** 直播页是否还活着：语音「下一台」要判断有没有人接这个广播 */
+        fun isAlive(): Boolean = alive
     }
 }
 
@@ -367,20 +448,14 @@ class LiveWallAdapter(
                 true
             }
             itemView.setOnKeyListener { _, keyCode, event ->
+                // 收藏只认「长按确认键」；菜单键在直播页不再触发收藏
                 val center = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
-                if (keyCode == KeyEvent.KEYCODE_MENU) {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                        onFavorite(channel)
-                        return@setOnKeyListener true
-                    }
-                    if (event.action == KeyEvent.ACTION_UP) return@setOnKeyListener true
-                    return@setOnKeyListener false
-                }
                 if (!center) return@setOnKeyListener false
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (event.isLongPress) {
-                        onFavorite(channel)
+                    // 长按会连发 repeat，用 longPressFavorite 保证一次长按只切换一次
+                    if (event.isLongPress && !longPressFavorite) {
                         longPressFavorite = true
+                        onFavorite(channel)
                         return@setOnKeyListener true
                     }
                     longPressFavorite = false

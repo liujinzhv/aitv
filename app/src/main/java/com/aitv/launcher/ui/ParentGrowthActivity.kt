@@ -7,8 +7,10 @@ import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -17,9 +19,11 @@ import com.aitv.launcher.Prefs
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityParentGrowthBinding
 import com.aitv.launcher.databinding.ItemSettingBinding
+import com.aitv.launcher.growth.FarmStore
 import com.aitv.launcher.growth.GrowthStore
 import com.aitv.launcher.growth.Pet
 import com.aitv.launcher.growth.PetKind
+import com.aitv.launcher.growth.QuizStore
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.focusScale
 import com.aitv.launcher.util.immersive
@@ -29,7 +33,7 @@ import com.aitv.launcher.util.toast
 import java.time.LocalDate
 
 /** 家长设置：添加 / 编辑宠物、学期、密码，以及家长端二维码 */
-class ParentGrowthActivity : Activity() {
+class ParentGrowthActivity : BaseActivity() {
 
     private lateinit var binding: ActivityParentGrowthBinding
 
@@ -68,9 +72,11 @@ class ParentGrowthActivity : Activity() {
 
         val pets = GrowthStore.pets()
         pets.forEach { pet ->
+            val grade = QuizStore.grade(pet.id)
             addRow(
                 "${pet.name} · ${pet.petKind.label}",
-                "主人：${pet.owner} · 缺粮任务：${pet.chore} · 已解锁 ${pet.unlockedSkins}/4 套皮肤",
+                "主人：${pet.owner} · 年级：${if (grade > 0) QuizStore.gradeLabel(grade) else "未设置"} · " +
+                    "缺粮任务：${pet.chore} · 已解锁 ${pet.unlockedSkins}/4 套皮肤",
                 "编辑"
             ) {
                 editPet(pet)
@@ -238,7 +244,7 @@ class ParentGrowthActivity : Activity() {
         )
     }
 
-    /** 添加 / 编辑宠物：姓名、主人、类型、缺粮任务 */
+    /** 添加 / 编辑宠物：姓名、主人、类型、年级、缺粮任务 */
     private fun editPet(existing: Pet?) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -267,6 +273,36 @@ class ParentGrowthActivity : Activity() {
                 setTextColor(ContextCompat.getColor(context, R.color.light_text))
                 setHintTextColor(Color.GRAY)
                 inputType = InputType.TYPE_CLASS_TEXT
+                id = android.view.View.generateViewId()
+            }
+            // 遥控器上下键本来是输入框内部移光标，会把焦点困在输入框里；
+            // 这里改成上下键直接把焦点交给相邻控件（按 nextFocusUp/DownId 走），
+            // 遥控器才能从姓名一路走到类型、年级和保存按钮
+            input.setOnKeyListener { v, keyCode, ev ->
+                if (ev.action == android.view.KeyEvent.ACTION_DOWN &&
+                    (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP ||
+                        keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+                ) {
+                    val targetId = if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+                        v.nextFocusUpId
+                    } else {
+                        v.nextFocusDownId
+                    }
+                    val target = if (targetId != android.view.View.NO_ID) {
+                        v.rootView.findViewById<View>(targetId)
+                    } else {
+                        null
+                    }
+                    if (target != null) {
+                        v.clearFocus()
+                        target.requestFocus()
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
             }
             box.addView(input, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -307,6 +343,7 @@ class ParentGrowthActivity : Activity() {
                 background = ContextCompat.getDrawable(context, R.drawable.bg_pill_cream)
                 isFocusable = true
                 isClickable = true
+                id = View.generateViewId()
                 focusScale(1.02f, 3f)
                 setOnClickListener {
                     kind = k
@@ -324,8 +361,85 @@ class ParentGrowthActivity : Activity() {
         ))
         refreshChips()
 
+        // 孩子年级：领养 / 编辑的时候一起设，知识挑战就按这个年级出题
+        label("孩子年级")
+        var grade = existing?.let { QuizStore.grade(it.id) } ?: 0
+        if (grade <= 0) grade = QuizStore.maxGrade().takeIf { it > 0 } ?: 1
+        val gradeChips = LinkedHashMap<Int, TextView>()
+        val gradeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START
+        }
+        fun refreshGradeChips() {
+            gradeChips.forEach { (g, chip) ->
+                chip.isSelected = g == grade
+                chip.setTextColor(
+                    ContextCompat.getColor(
+                        this,
+                        if (g == grade) R.color.light_accent else R.color.light_text
+                    )
+                )
+            }
+        }
+        (1..QuizStore.MAX_GRADE).forEach { g ->
+            val chip = TextView(this).apply {
+                text = QuizStore.gradeLabel(g)
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setPadding(dp(14f), 0, dp(14f), 0)
+                background = ContextCompat.getDrawable(context, R.drawable.bg_pill_cream)
+                isFocusable = true
+                isClickable = true
+                id = View.generateViewId()
+                focusScale(1.02f, 3f)
+                setOnClickListener {
+                    grade = g
+                    refreshGradeChips()
+                }
+            }
+            gradeRow.addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44f)
+            ).apply {
+                setMargins(dp(3f), dp(4f), dp(3f), dp(4f))
+            })
+            gradeChips[g] = chip
+        }
+        box.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(gradeRow, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        refreshGradeChips()
+        box.addView(TextView(this).apply {
+            text = "每年 6 月 30 日自动升一个年级，九年级封顶"
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(context, R.color.light_text_faint))
+            setPadding(0, dp(2f), 0, dp(4f))
+        })
+
         label("缺粮时孩子要做的事")
         val chore = field(existing?.chore ?: "帮爸爸妈妈做一件家务", "例如：给爸妈捶背 10 分钟")
+
+        // 显式接好上下焦点：姓名 ⇄ 宠物名称 → 类型 → 年级 → 缺粮任务 → 按钮
+        val firstKindChip = chips.values.firstOrNull()
+        val currentGradeChip = gradeChips[grade] ?: gradeChips.values.firstOrNull()
+        owner.nextFocusDownId = name.id
+        name.nextFocusUpId = owner.id
+        if (firstKindChip != null) name.nextFocusDownId = firstKindChip.id
+        chips.values.forEach { chip ->
+            chip.nextFocusUpId = name.id
+            currentGradeChip?.let { chip.nextFocusDownId = it.id }
+        }
+        gradeChips.values.forEach { chip ->
+            firstKindChip?.let { chip.nextFocusUpId = it.id }
+            chip.nextFocusDownId = chore.id
+        }
+        currentGradeChip?.let { chore.nextFocusUpId = it.id }
 
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (existing == null) "添加宠物" else "编辑 ${existing.name}")
@@ -338,19 +452,26 @@ class ParentGrowthActivity : Activity() {
             .create()
 
         dialog.setOnShowListener {
+            // 按钮是 dialog 自有控件，show 之后才知道 id；把「缺粮任务」往下接到「保存」
+            val okBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            if (okBtn != null) {
+                chore.nextFocusDownId = okBtn.id
+                okBtn.nextFocusUpId = chore.id
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (name.text.isBlank()) {
                     toast("请给宠物取个名字")
                     return@setOnClickListener
                 }
                 if (existing == null) {
-                    GrowthStore.addPet(
+                    val pet = GrowthStore.addPet(
                         owner.text.toString(),
                         name.text.toString(),
                         kind,
                         chore.text.toString()
                     )
-                    toast("已领养 ${name.text.toString().trim()}")
+                    QuizStore.setGrade(pet.id, grade)
+                    toast("已领养 ${name.text.toString().trim()}，年级${QuizStore.gradeLabel(grade)}")
                 } else {
                     GrowthStore.updatePet(
                         existing.id,
@@ -359,6 +480,7 @@ class ParentGrowthActivity : Activity() {
                         kind,
                         chore.text.toString()
                     )
+                    QuizStore.setGrade(existing.id, grade)
                     toast("已保存")
                 }
                 dialog.dismiss()
@@ -366,17 +488,24 @@ class ParentGrowthActivity : Activity() {
             }
             if (existing != null) {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                    AlertDialog.Builder(this)
+                    val confirm = AlertDialog.Builder(this)
                         .setTitle("删除 ${existing.name}？")
                         .setMessage("这只宠物的全部成长记录会一起删除，无法恢复。")
                         .setPositiveButton("删除") { _, _ ->
                             GrowthStore.deletePet(existing.id)
+                            QuizStore.purge(existing.id)
+                            FarmStore.purge(existing.id)
                             dialog.dismiss()
                             buildRows()
                             toast("已删除 ${existing.name}")
                         }
                         .setNegativeButton("取消", null)
-                        .show()
+                        .create()
+                    // 遥控场景：默认焦点落在「删除」，避免方向键乱跳后误点「取消」
+                    confirm.setOnShowListener {
+                        confirm.getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus()
+                    }
+                    confirm.show()
                 }
             }
         }

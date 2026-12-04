@@ -32,6 +32,7 @@ import com.aitv.launcher.lock.LockQuestion
 import com.aitv.launcher.lock.LockState
 import com.aitv.launcher.media.ImageLoader
 import com.aitv.launcher.lock.LunarDate
+import com.aitv.launcher.growth.QuizStore
 import com.aitv.launcher.lock.QuestionBank
 import com.aitv.launcher.util.SystemWallpaper
 import com.aitv.launcher.util.WallpaperStore
@@ -51,7 +52,7 @@ import kotlin.math.abs
  * 全屏智慧锁屏：一道题答对后解锁；支持选择题、数字键盘填空、文字填空、
  * 图片题、视频题，以及家长 PIN 绕过。
  */
-class LockScreenActivity : Activity() {
+class LockScreenActivity : BaseActivity() {
 
     private lateinit var binding: ActivityLockScreenBinding
     private val handler = Handler(Looper.getMainLooper())
@@ -231,7 +232,7 @@ class LockScreenActivity : Activity() {
         val week = weekdays[(calendar.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
         binding.lockDate.text = SimpleDateFormat("M月d日", Locale.CHINA).format(now) +
             "  " + week + "  ·  " + LunarDate.text(now.time)
-        binding.lockLevel.text = "解锁难度 · ${Prefs.lockDifficulty}"
+        binding.lockLevel.text = "解锁难度 · ${QuizStore.lockGrade()}"
     }
 
     private fun loadQuestion(excludeId: String? = null) {
@@ -253,7 +254,7 @@ class LockScreenActivity : Activity() {
         releasePlayer()
 
         Thread {
-            val question = QuestionBank.randomFor(Prefs.lockDifficulty, excludeId)
+            val question = QuestionBank.randomFor(QuizStore.lockGrade(), excludeId)
             runOnUiThread {
                 if (token == loadToken && !isFinishing && !unlocked) {
                     showQuestion(question)
@@ -269,7 +270,7 @@ class LockScreenActivity : Activity() {
         current = displayQuestion
         binding.questionMeta.text = displayQuestion.subject + " · " +
             (if (displayQuestion.isChoice) "选择题" else "填空题") +
-            " · " + Prefs.lockDifficulty
+            " · " + QuizStore.lockGrade()
         binding.questionText.text = displayQuestion.question
         binding.questionText.textSize = if (displayQuestion.isChoice) {
             when {
@@ -602,3 +603,5 @@ class LockScreenActivity : Activity() {
         ).show()
     }
 }
+
+

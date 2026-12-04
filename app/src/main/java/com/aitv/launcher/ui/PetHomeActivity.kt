@@ -1,7 +1,6 @@
 package com.aitv.launcher.ui
 
 import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,9 +25,9 @@ import java.util.Locale
  * 遥控器：
  * - 左右切换宠物；
  * - OK 打开当前活动（吃饭时间是互动问答，其他时间是今天的任务）；
- * - 上键到“家长设置”，返回键回成长首页。
+ * - 返回键回成长首页。家长设置只放在成长首页，这里不再提供入口。
  */
-class PetHomeActivity : Activity() {
+class PetHomeActivity : BaseActivity() {
 
     private lateinit var binding: ActivityPetHomeBinding
     private var selectedIndex = 0
@@ -64,27 +63,28 @@ class PetHomeActivity : Activity() {
         lightPageChrome()
         keepScreenOn()
 
-        binding.btnParent.setOnClickListener { openParent() }
-        binding.btnEmptyAdd.setOnClickListener { openParent() }
-        binding.sceneFocus.setOnClickListener { openAction() }
-        binding.sceneFocus.setOnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+        binding.btnEmptyAdd.setOnClickListener { finish() }
+    }
+
+    /** 场景本身没有可以聚焦的子控件，按键直接在 Activity 里处理 */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (pets.isNotEmpty()) {
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     moveSelection(-1)
-                    true
+                    return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     moveSelection(1)
-                    true
+                    return true
                 }
-                KeyEvent.KEYCODE_MENU -> {
-                    openParent()
-                    true
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    openAction()
+                    return true
                 }
-                else -> false
             }
         }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onResume() {
@@ -107,13 +107,8 @@ class PetHomeActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && currentFocus == null) {
-            if (pets.isEmpty()) binding.btnEmptyAdd.requestFocus() else binding.sceneFocus.requestFocus()
-        }
-    }
-
-    private fun openParent() {
-        startActivity(Intent(this, ParentGrowthActivity::class.java))
+        if (!hasFocus) return
+        if (pets.isEmpty()) binding.btnEmptyAdd.requestFocus()
     }
 
     private fun moveSelection(delta: Int) {
@@ -132,9 +127,9 @@ class PetHomeActivity : Activity() {
         pets = GrowthStore.pets()
         val empty = pets.isEmpty()
         binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-        binding.btnParent.visibility = if (empty) View.INVISIBLE else View.VISIBLE
         binding.sceneView.visibility = if (empty) View.INVISIBLE else View.VISIBLE
         binding.sceneChip.visibility = if (empty) View.INVISIBLE else View.VISIBLE
+        binding.petCountChip.text = "${pets.size} 只宠物"
 
         binding.petSubtitle.text = "今天 " +
             SimpleDateFormat("M月d日 EEEE", Locale.CHINA).format(Date()) +
@@ -186,10 +181,6 @@ class PetHomeActivity : Activity() {
         }
 
         binding.petHint.text = hintFor(slot)
-
-        binding.sceneFocus.post {
-            if (currentFocus == null) binding.sceneFocus.requestFocus()
-        }
     }
 
     private fun hintFor(slot: SceneSlot): String = when {
@@ -204,7 +195,7 @@ class PetHomeActivity : Activity() {
         slot == SceneSlot.CLASS_AM || slot == SceneSlot.CLASS_PM ->
             "上课时间，每只宠物在自己的教室里。按 OK 查看今天的任务。"
         slot == SceneSlot.HOMEWORK -> "写作业时间，认真写完作业宠物才能长大。按 OK 提交今天的任务。"
-        else -> "宠物在窝里。按 OK 查看今天的任务，菜单键进家长设置。"
+        else -> "宠物在窝里。按 OK 查看今天的任务。"
     }
 
     private fun buildBubbles(list: List<Pet>, slot: SceneSlot): Map<String, String> {
@@ -252,16 +243,10 @@ class PetHomeActivity : Activity() {
         if (slot.isMeal) {
             val answered = GrowthStore.chat(pet.id, GrowthStore.todayKey(), slot).isNotEmpty()
             if (!answered) {
-                MealDialog(this, pet, slot) {
-                    refresh()
-                    binding.sceneFocus.requestFocus()
-                }.show()
+                MealDialog(this, pet, slot) { refresh() }.show()
                 return
             }
         }
-        PetTaskDialog(this, pet.id) {
-            refresh()
-            binding.sceneFocus.requestFocus()
-        }.show()
+        PetTaskDialog(this, pet.id) { refresh() }.show()
     }
 }

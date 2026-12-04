@@ -44,18 +44,16 @@
             </LinearLayout>
 
             <TextView
-                android:id="@+id/btnParent"
+                android:id="@+id/petCountChip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_pill_cream"
-                android:clickable="true"
-                android:focusable="true"
                 android:paddingStart="20dp"
                 android:paddingTop="9dp"
                 android:paddingEnd="20dp"
                 android:paddingBottom="9dp"
-                android:text="家长设置"
-                android:textColor="@color/light_text"
+                android:text=""
+                android:textColor="@color/light_text_dim"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -87,8 +85,7 @@
                 android:layout_height="match_parent" />
 
             <TextView
-                android:id="@+id/sceneChip"
-                android:layout_width="wrap_content"
+                android:id="@+id/sceneChip"                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
                 android:layout_marginStart="18dp"
@@ -101,15 +98,6 @@
                 android:text=""
                 android:textColor="@color/light_text"
                 android:textSize="13sp" />
-
-            <View
-                android:id="@+id/sceneFocus"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@android:color/transparent"
-                android:clickable="true"
-                android:focusable="true"
-                android:focusableInTouchMode="true" />
         </FrameLayout>
 
         <TextView
@@ -151,7 +139,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="先到「家长设置」里添加一只小猫、小狗或小兔吧"
+            android:text="回成长页，让家长在「家长设置」里添加一只小猫、小狗或小兔吧"
             android:textColor="@color/light_text_dim"
             android:textSize="14sp" />
 
@@ -167,7 +155,7 @@
             android:paddingTop="13dp"
             android:paddingEnd="34dp"
             android:paddingBottom="13dp"
-            android:text="去添加宠物"
+            android:text="回成长页"
             android:textColor="@color/light_text"
             android:textSize="16sp" />
     </LinearLayout>

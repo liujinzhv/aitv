@@ -1,8 +1,10 @@
 package com.aitv.launcher.ui
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
@@ -17,8 +19,11 @@ import androidx.core.content.ContextCompat
 import com.aitv.launcher.Prefs
 import com.aitv.launcher.BuildConfig
 import com.aitv.launcher.R
+import com.aitv.launcher.ai.AiClient
+import com.aitv.launcher.boot.BootDirect
 import com.aitv.launcher.databinding.ActivitySettingsBinding
 import com.aitv.launcher.databinding.ItemSettingBinding
+import com.aitv.launcher.growth.QuizStore
 import com.aitv.launcher.lock.KioskController
 import com.aitv.launcher.lock.LockAccessibilityService
 import com.aitv.launcher.lock.LockController
@@ -42,10 +47,12 @@ import com.aitv.launcher.util.lightPageChrome
 import com.aitv.launcher.util.keepScreenOn
 import com.aitv.launcher.util.toast
 import com.aitv.launcher.weather.WeatherRepo
+import com.aitv.launcher.voice.Speaker
+import com.aitv.launcher.voice.WakeService
 import com.aitv.launcher.web.BookmarkRepo
 import java.util.Locale
 
-class SettingsActivity : Activity() {
+class SettingsActivity : BaseActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private var scanDialog: AlertDialog? = null
@@ -53,6 +60,33 @@ class SettingsActivity : Activity() {
     private var refreshingLive = false
     private val wallpaperRequest = 3001
     private val videoWallpaperRequest = 3002
+
+    private companion object {
+        const val REQUEST_MIC = 3101
+    }
+
+    /** 二级设置：当前打开的分组；null 表示停在分组首页 */
+    private var activeSection: Section? = null
+    /** 正在遍历 addRow 做计数，不真正往界面加行 */
+    private var counting = false
+    private var counted = 0
+    /** addRow 时用来标记这一行属于哪个分组 */
+    private var currentSection: Section = Section.WEATHER
+    /** 刚从哪个分组退回来，回分组首页时把焦点放回这一行 */
+    private var lastSection: Section? = null
+    /** 重建列表后要恢复焦点的行号（0 表示第一行，0 也是默认） */
+    private var focusIndex: Int = 0
+
+    private enum class Section(val title: String, val desc: String) {
+        WEATHER("天气与定位", "自动定位或手动填城市与经纬度，桌面右上角天气跟着变"),
+        AI("大模型", "OpenAI 兼容接口的地址、模型名与 API Key，Key 只显示打码结果"),
+        VOICE("小智语音", "唤醒词、识别方式与语音播报；开着常驻唤醒，说「小智」就能唤起语音"),
+        MEDIA("媒体与目录", "音乐 / 视频 / 相册目录、手机上传端口与影视海报刮削"),
+        LIVE("电视直播", "填 m3u / m3u8 源地址，解析后按央视、卫视、地方分组展示"),
+        HOME("桌面与壁纸", "空闲相册轮播、桌面壁纸、全部应用列数与开机进入桌面"),
+        LOCK("智慧锁屏与儿童", "答题锁屏开关、时长、难度、家长密码与全系统守护"),
+        MISC("维护与关于", "媒体库重建、刮削缓存、网页浏览器、应用更新与版本信息")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,16 +96,29 @@ class SettingsActivity : Activity() {
         lightPageChrome()
         keepScreenOn()
 
-        // 家长验证：输对 4 位家长密码后才允许查看/修改设置，防止孩子关掉锁屏
-        binding.settingRows.visibility = View.INVISIBLE
+        // 只有「智慧锁屏与儿童」分组要家长密码，其他分组直接进
+        binding.settingRows.visibility = View.VISIBLE
+        buildRows()
+        binding.settingRows.post { binding.settingRows.getChildAt(0)?.requestFocus() }
+    }
+
+    /** 进「智慧锁屏与儿童」前校验家长密码；取消就停在分组首页 */
+    private fun openLockSection(section: Section) {
+        if (Prefs.lockPin.isBlank()) Prefs.lockPin = "1234"
         PinGateDialog(
             this,
             onSuccess = {
-                binding.settingRows.visibility = View.VISIBLE
+                lastSection = section
+                activeSection = section
+                focusIndex = 0
                 buildRows()
-                binding.settingRows.post { binding.settingRows.getChildAt(0)?.requestFocus() }
             },
-            onCancel = { finish() }
+            onCancel = {
+                buildRows()
+                binding.settingRows.post { focusChild(section.ordinal) }
+            },
+            subtitleText = "请输入 4 位家长密码，验证后才能修改锁屏与儿童设置",
+            cancelText = "取消"
         ).show()
     }
 
@@ -96,6 +143,24 @@ class SettingsActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_MIC) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            Prefs.voiceWakeEnabled = true
+            WakeService.start(this)
+            toast("小智在听了，说「${Prefs.voiceWakeWord}」唤醒")
+        } else {
+            toast("没给麦克风权限，小智无法常驻唤醒，可以用遥控器语音键")
+        }
+        buildRows()
+    }
+
     /** 重建行后焦点会丢，把焦点送回「桌面壁纸」。 */
     private fun focusWallpaperRow() {
         binding.settingRows.postDelayed({
@@ -105,9 +170,81 @@ class SettingsActivity : Activity() {
         }, 120)
     }
 
+    override fun onBackPressed() {
+        // 二级页面按返回先回分组首页，停在首页才退出设置
+        if (activeSection != null) {
+            lastSection = activeSection
+            activeSection = null
+            focusIndex = lastSection?.ordinal ?: 0
+            buildRows()
+            return
+        }
+        super.onBackPressed()
+    }
+
     private fun buildRows() {
         binding.settingRows.removeAllViews()
+        val section = activeSection
+        if (section == null) {
+            binding.settingsTitle.text = "设置"
+            binding.settingsSubtitle.text = "全部保存在本机，修改后立即生效；先选一个分组，再进去改具体项"
+            buildSectionCards()
+            binding.settingRows.post { focusChild(focusIndex) }
+            return
+        }
+        binding.settingsTitle.text = section.title
+        binding.settingsSubtitle.text = section.desc + "　·　返回键回到分组"
+        buildAllRows()
+        binding.settingRows.post { focusChild(focusIndex) }
+    }
 
+    /** 重建列表后把焦点放回原来那一行，遥控器不会每次跳回第一行 */
+    private fun focusChild(index: Int) {
+        val child = binding.settingRows.getChildAt(index.coerceAtLeast(0))
+            ?: binding.settingRows.getChildAt(0)
+        child?.requestFocus()
+    }
+
+    /** 分组首页：只列出 7 个分组，右侧显示每组的项数 */
+    private fun buildSectionCards() {
+        Section.values().forEach { section ->
+            val count = countRows(section)
+            val view = layoutInflater.inflate(R.layout.item_setting, binding.settingRows, false)
+            val row = ItemSettingBinding.bind(view)
+            row.settingTitle.text = section.title
+            row.settingDesc.text = section.desc
+            row.settingValue.text = "$count 项"
+            view.focusScale(1.02f, 6f)
+            view.setOnClickListener {
+                if (section == Section.LOCK) {
+                    openLockSection(section)
+                    return@setOnClickListener
+                }
+                lastSection = section
+                activeSection = section
+                focusIndex = 0
+                buildRows()
+            }
+            // 用布局里声明的 78dp 行高
+            binding.settingRows.addView(view)
+        }
+    }
+
+    /** 借用同一套 addRow 逻辑数出某个分组有几项，不产生视图 */
+    private fun countRows(section: Section): Int {
+        val previousActive = activeSection
+        activeSection = section
+        counting = true
+        counted = 0
+        buildAllRows()
+        counting = false
+        activeSection = previousActive
+        return counted
+    }
+
+    /** 所有分组的行都在这里声明；addRow 会按 currentSection 过滤，只显示当前分组 */
+    private fun buildAllRows() {
+        currentSection = Section.WEATHER
         addRow(
             "天气定位",
             "开启后按系统定位 / IP 自动确定城市，关闭后使用下方手动城市与坐标",
@@ -164,6 +301,7 @@ class SettingsActivity : Activity() {
                 buildRows()
             }
         }
+        currentSection = Section.MEDIA
         addRow(
             "TMDB API Key",
             "留空则只用本地 NFO / 文件名解析；有 Key 时自动抓海报和简介",
@@ -174,6 +312,177 @@ class SettingsActivity : Activity() {
                 buildRows()
             }
         }
+        currentSection = Section.AI
+        addRow(
+            "大模型服务地址",
+            "默认指向本机 Ollama（电脑和电视在同一个局域网）；" +
+                "换成别的服务填 https://xxx/v1 或 https://xxx 均可，自动补 /chat/completions",
+            Prefs.aiBaseUrl.ifBlank { "未配置" }
+        ) {
+            edit("大模型服务地址", Prefs.aiBaseUrl) { value ->
+                Prefs.aiBaseUrl = value
+                buildRows()
+            }
+        }
+        addRow(
+            "大模型名称",
+            "默认是电脑上 Ollama 拉下来的模型；换服务时填接口里的 model 字段",
+            Prefs.aiModel.ifBlank { "未配置" }
+        ) {
+            edit("大模型名称", Prefs.aiModel) { value ->
+                Prefs.aiModel = value
+                buildRows()
+            }
+        }
+        addRow(
+            "大模型 API Key",
+            "本机 Ollama 不需要 Key，留空即可；换云端服务时再填，只在本机保存、界面显示打码结果",
+            if (Prefs.maskedAiKey() == "未配置") "不需要（本机 Ollama 免 Key）" else Prefs.maskedAiKey()
+        ) {
+            edit(
+                "大模型 API Key",
+                "",
+                secret = true,
+                hint = "当前：" + Prefs.maskedAiKey() + "，输入新 Key 覆盖"
+            ) { value ->
+                if (value.isNotBlank()) {
+                    Prefs.aiApiKey = value
+                    toast("Key 已保存，界面只显示首尾各 4 位")
+                }
+                buildRows()
+            }
+        }
+        addRow(
+            "测试大模型连接",
+            "发一句「你好」验证地址、模型名和 Key；失败会显示服务返回的状态码",
+            if (AiClient.isConfigured()) "已配置，可测试" else "未配置"
+        ) {
+            if (!AiClient.isConfigured()) {
+                toast("先把地址、模型名和 Key 填完")
+                return@addRow
+            }
+            toast("正在连接 ${AiClient.endpoint()} …")
+            Thread {
+                AiClient.test { ok, message ->
+                    runOnUiThread { toast(message) }
+                }
+            }.start()
+        }
+        currentSection = Section.VOICE
+        addRow(
+            "常驻唤醒",
+            "开着时后台一直听唤醒词，听到就弹出语音面板；关掉后仍可用遥控器语音键唤起",
+            if (Prefs.voiceWakeEnabled) "已开启" else "已关闭"
+        ) {
+            if (Prefs.voiceWakeEnabled) {
+                Prefs.voiceWakeEnabled = false
+                WakeService.stop(this)
+                toast("小智先休息了")
+                buildRows()
+                return@addRow
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+                return@addRow
+            }
+            Prefs.voiceWakeEnabled = true
+            WakeService.start(this)
+            toast("小智在听了，说「${Prefs.voiceWakeWord}」唤醒")
+            buildRows()
+        }
+        addRow(
+            "唤醒词",
+            "默认「小智」；识别时会把小志、晓智这类同音写法一起认",
+            Prefs.voiceWakeWord
+        ) {
+            edit("唤醒词", Prefs.voiceWakeWord) { value ->
+                if (value.isNotBlank()) Prefs.voiceWakeWord = value
+                if (Prefs.voiceWakeEnabled) WakeService.start(this)
+                buildRows()
+            }
+        }
+        addRow(
+            "识别方式",
+            "离线识别用包里自带的中文模型，不联网、不用 Key，电视没有系统语音识别时自动用它；" +
+                "云端识别走大模型服务的 /audio/transcriptions",
+            when (Prefs.voiceAsrMode) {
+                "cloud" -> "云端识别"
+                "offline" -> "离线识别"
+                else -> if (com.aitv.launcher.voice.SystemAsrProbe.available) "系统语音识别"
+                else "离线识别（自动）"
+            }
+        ) {
+            val labels = arrayOf("自动（推荐）", "离线识别", "云端识别")
+            val index = when (Prefs.voiceAsrMode) {
+                "offline" -> 1
+                "cloud" -> 2
+                else -> 0
+            }
+            choose("识别方式", labels, index) { which ->
+                Prefs.voiceAsrMode = when (which) {
+                    1 -> "offline"
+                    2 -> "cloud"
+                    else -> "system"
+                }
+                if (Prefs.voiceWakeEnabled) WakeService.start(this)
+                buildRows()
+            }
+        }
+        addRow(
+            "云端识别模型",
+            "走大模型服务地址和 Key，例如 whisper-1、FunAudioLLM/SenseVoiceSmall",
+            Prefs.voiceAsrModel.ifBlank { "未配置" }
+        ) {
+            edit("云端识别模型", Prefs.voiceAsrModel) { value ->
+                Prefs.voiceAsrModel = value
+                buildRows()
+            }
+        }
+        addRow(
+            "大模型理解语音",
+            "换台、音量、打开页面这类常用指令走本地规则，立刻执行；" +
+                "本地听不出来时，把整句话交给上面配置的大模型解析，能听懂「放点周杰伦」「我困了想睡觉」这种说法",
+            when {
+                !AiClient.isConfigured() -> "大模型未配置"
+                Prefs.voiceAiEnabled -> "已开启"
+                else -> "已关闭"
+            }
+        ) {
+            if (!AiClient.isConfigured()) {
+                toast("先把上面的大模型地址、名称和 Key 填完")
+                return@addRow
+            }
+            Prefs.voiceAiEnabled = !Prefs.voiceAiEnabled
+            toast(if (Prefs.voiceAiEnabled) "已开启，听不懂的话会交给大模型" else "已关闭，只用本地规则")
+            buildRows()
+        }
+        addRow(
+            "语音播报",
+            "执行结果用系统 TTS 念出来；电视没有中文语音引擎时只显示文字",
+            if (Prefs.voiceTtsEnabled) "已开启" else "已关闭"
+        ) {
+            Prefs.voiceTtsEnabled = !Prefs.voiceTtsEnabled
+            if (Prefs.voiceTtsEnabled) {
+                Speaker.speak("好的")
+                toast("语音播报已开启")
+            } else {
+                toast("语音播报已关闭")
+            }
+            buildRows()
+        }
+        addRow("说一句试试", "打开小智面板，直接说「打开直播」「下一台」「音量加」", "立即打开") {
+            VoiceActivity.open(this)
+        }
+        addRow(
+            "用文字试指令",
+            "不走麦克风，直接把一句话当识别结果执行，方便排查指令有没有被听懂",
+            "输入文字"
+        ) {
+            edit("输入一句话", "") { value ->
+                if (value.isNotBlank()) VoiceActivity.openWithText(this, value)
+            }
+        }
+        currentSection = Section.MEDIA
         addRow("音乐目录", "多个目录用 ; 分隔，留空自动扫描所有存储卷", Prefs.musicDirs.ifBlank { "自动" }) {
             edit("音乐目录", Prefs.musicDirs) { value ->
                 Prefs.musicDirs = value
@@ -190,6 +499,7 @@ class SettingsActivity : Activity() {
                 startScanDialog()
             }
         }
+        currentSection = Section.LIVE
         addRow(
             "直播源",
             "一行一个 m3u / m3u8 地址或本地路径；Download 目录的 .m3u 也会自动识别",
@@ -210,6 +520,7 @@ class SettingsActivity : Activity() {
         ) {
             refreshLiveChannels()
         }
+        currentSection = Section.MEDIA
         addRow("相册 / 上传目录", "手机上传照片会存到该目录；留空自动选 U 盘 Photos", Prefs.photoDir.ifBlank { "自动（U 盘 Photos）" }) {
             edit("相册 / 上传目录", Prefs.photoDir) { value ->
                 Prefs.photoDir = value
@@ -224,6 +535,7 @@ class SettingsActivity : Activity() {
                 buildRows()
             }
         }
+        currentSection = Section.HOME
         addRow(
             "空闲播放相册",
             "首页无操作到设定时间后自动全屏轮播相册，按任意键返回主页；智慧锁屏开启时不触发",
@@ -262,21 +574,57 @@ class SettingsActivity : Activity() {
                 .show()
         }
         val homeRole = supportsHomeRole()
+        val bootDirect = BootDirect.supported(this)
         addRow(
             "开机进入 智慧家庭TV",
-            if (homeRole) {
-                "开机后自动回到 智慧家庭TV；若被系统桌面接管，可在桌面选择框中选择 智慧家庭TV"
-            } else {
-                "当前安装包未声明为桌面候选，开机后由系统桌面接管；可从全部应用手动打开 智慧家庭TV"
+            when {
+                bootDirect && BootDirect.isSet(this) ->
+                    "已写入电视的开机直达：下次开机直接进入本桌面，不再停在电视自带桌面"
+                bootDirect ->
+                    "本机支持开机直达，但电视系统不允许应用自行改这项，需要时用 adb 写入（已记录）"
+                homeRole ->
+                    "开机后自动回到 智慧家庭TV；若被系统桌面接管，可在桌面选择框中选择 智慧家庭TV"
+                else ->
+                    "当前安装包未声明为桌面候选，开机后由系统桌面接管；可从全部应用手动打开 智慧家庭TV"
             },
             when {
+                bootDirect && BootDirect.isSet(this) -> "已设置"
+                bootDirect -> "去设置"
                 isDefaultHome() -> "已设为默认桌面"
                 homeRole -> "去设置"
                 else -> "不可设为桌面"
             }
         ) {
-            if (homeRole) openHomePicker() else explainHomeUnavailable()
+            when {
+                bootDirect && BootDirect.isSet(this) -> {
+                    AlertDialog.Builder(this)
+                        .setTitle("开机直达已设置")
+                        .setMessage(
+                            "电视开机后会直接进入 智慧家庭TV，不再停在电视自带桌面。\n\n" +
+                                "这套开机直达是电视系统自己的配置，第三方应用只能查看不能改；" +
+                                "要取消时，在电脑上执行：\n" +
+                                "adb shell settings put system boot_app_componentname \"\""
+                        )
+                        .setPositiveButton("知道了", null)
+                        .show()
+                }
+                bootDirect && !BootDirect.canWrite(this) -> {
+                    BootDirect.requestWriteSettings(this)
+                    toast("请先打开「允许修改系统设置」，返回后再点一次本项")
+                }
+                bootDirect -> {
+                    if (BootDirect.set(this)) {
+                        toast("已设置：下次开机直接进入 智慧家庭TV")
+                    } else {
+                        toast("电视系统不允许应用改这项，需要用电脑执行 adb 命令设置")
+                    }
+                    buildRows()
+                }
+                homeRole -> openHomePicker()
+                else -> explainHomeUnavailable()
+            }
         }
+        currentSection = Section.LOCK
         addRow(
             "智慧锁屏",
             "开启后，智慧家庭TV 闲置到设定时间会自动全屏出题；答对才能回到桌面",
@@ -344,19 +692,29 @@ class SettingsActivity : Activity() {
                 buildRows()
             }
         }
+        // 解锁难度：默认跟着孩子年级走（多个孩子取最大的那个），也能手动指定
+        val kidsGrades = QuizStore.lockGradeOptions()
+        val followLabel = "跟随孩子年级（${QuizStore.lockGrade()}）"
         addRow(
             "解锁难度",
-            "学前 / 小班 / 中班 / 大班 / 一年级至九年级 / 高一至高三",
-            Prefs.lockDifficulty
+            if (kidsGrades.isEmpty()) {
+                "孩子年级在「成长 - 家长设置」里设置；设好后这里会自动跟着走"
+            } else {
+                "默认取最大的年级：${kidsGrades.joinToString(" / ")}"
+            },
+            Prefs.lockDifficulty.ifBlank { followLabel }
         ) {
-            val labels = arrayOf(
-                "学前", "小班", "中班", "大班",
-                "一年级", "二年级", "三年级", "四年级", "五年级", "六年级",
-                "七年级", "八年级", "九年级",
-                "高一", "高二", "高三"
-            )
-            choose("选择解锁难度", labels, labels.indexOf(Prefs.lockDifficulty)) { index ->
-                Prefs.lockDifficulty = labels[index]
+            val pooled = ArrayList<String>()
+            pooled.add(if (kidsGrades.isEmpty()) "跟随孩子年级" else followLabel)
+            pooled.addAll(kidsGrades)
+            if (Prefs.lockDifficulty.isNotBlank() && Prefs.lockDifficulty !in kidsGrades) {
+                pooled.add(Prefs.lockDifficulty)
+            }
+            val labels = pooled.toTypedArray()
+            val selected = if (Prefs.lockDifficulty.isBlank()) 0
+            else labels.indexOf(Prefs.lockDifficulty).takeIf { it >= 0 } ?: 0
+            choose("选择解锁难度", labels, selected) { index ->
+                Prefs.lockDifficulty = if (index == 0) "" else labels[index]
                 buildRows()
             }
         }
@@ -405,6 +763,7 @@ class SettingsActivity : Activity() {
                 .setPositiveButton("知道了", null)
                 .show()
         }
+        currentSection = Section.HOME
         val wallpaperKind = WallpaperStore.kind(this)
         val hasLocalWallpaper = wallpaperKind != WallpaperStore.Kind.NONE
         addRow(
@@ -454,6 +813,7 @@ class SettingsActivity : Activity() {
                 buildRows()
             }
         }
+        currentSection = Section.MISC
         addRow("重新扫描媒体库", "重建 SQLite 索引：新增文件入库，已删除文件出库", "立即执行") {
             startScanDialog()
         }
@@ -666,20 +1026,24 @@ class SettingsActivity : Activity() {
     }
 
     private fun addRow(title: String, desc: String, value: String, onClick: () -> Unit) {
+        if (activeSection != currentSection) return
+        if (counting) {
+            counted++
+            return
+        }
         val view = layoutInflater.inflate(R.layout.item_setting, binding.settingRows, false)
         val row = ItemSettingBinding.bind(view)
         row.settingTitle.text = title
         row.settingDesc.text = desc
         row.settingValue.text = value
         view.focusScale(1.02f, 6f)
-        view.setOnClickListener { onClick() }
-        binding.settingRows.addView(
-            view,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
+        val index = binding.settingRows.childCount
+        view.setOnClickListener {
+            focusIndex = index
+            onClick()
+        }
+        // 用布局里声明的 78dp 行高，避免被 WRAP_CONTENT 压成贴字的一条
+        binding.settingRows.addView(view)
     }
 
     private fun edit(
@@ -687,6 +1051,8 @@ class SettingsActivity : Activity() {
         initial: String,
         numeric: Boolean = false,
         multiline: Boolean = false,
+        secret: Boolean = false,
+        hint: String? = null,
         onSave: (String) -> Unit
     ) {
         val input = EditText(this).apply {
@@ -694,6 +1060,7 @@ class SettingsActivity : Activity() {
             setSelection(text.length)
             setTextColor(ContextCompat.getColor(context, R.color.light_text))
             setHintTextColor(Color.GRAY)
+            hint?.let { this.hint = it }
             if (numeric) {
                 inputType = InputType.TYPE_CLASS_NUMBER or
                     InputType.TYPE_NUMBER_FLAG_DECIMAL or
@@ -703,6 +1070,11 @@ class SettingsActivity : Activity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 minLines = 4
                 gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            }
+            if (secret) {
+                // 输入过程也打码，避免旁边的人直接看到 Key
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
             }
         }
         val container = FrameLayout(this).apply {
@@ -735,3 +1107,4 @@ class SettingsActivity : Activity() {
             sizeOf(java.io.File(filesDir, "meta"))
     }
 }
+

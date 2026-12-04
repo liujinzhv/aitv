@@ -79,3 +79,14 @@ Thumbs.db
 desktop.ini
 .DS_Store
 ~$*
+
+# ---------- 真机调试产物（只看本地，不入库） ----------
+docs/*.png
+docs/*.db
+docs/*.b64
+docs/*.xml
+docs/ppt/
+_voice_tmp/
+build_log.txt
+# 离线语音识别模型体积大（约 65MB），需要时从 Vosk 官网下载后放到该目录
+app/src/main/assets/vosk-cn/

@@ -11,8 +11,8 @@ android {
         applicationId = "com.aitv.launcher"
         minSdk = 26
         targetSdk = 28
-        versionCode = 25
-        versionName = "2.0.1"
+        versionCode = 27
+        versionName = "2.1.1"
     }
 
     buildTypes {
@@ -50,6 +50,13 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+
+    // 离线语音模型放进 assets 时不要二次压缩，装机后拷到私有目录更快
+    androidResources {
+        noCompress += listOf(
+            "mdl", "fst", "int", "ie", "dubm", "mat", "stats", "conf", "README"
+        )
+    }
 }
 
 dependencies {
@@ -63,7 +70,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("com.google.zxing:core:3.5.2")
+    // 离线中文语音识别（电视没有系统语音识别时用它，不依赖网络和 Key）
+    implementation("com.alphacephei:vosk-android:0.3.47")
 }
+
 
 
 

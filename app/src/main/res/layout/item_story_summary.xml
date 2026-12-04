@@ -39,4 +39,24 @@
         android:text=""
         android:textColor="@color/growth_blue"
         android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/summaryQuiz"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:lineSpacingExtra="3dp"
+        android:text=""
+        android:textColor="@color/growth_purple"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/summaryFarm"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:lineSpacingExtra="3dp"
+        android:text=""
+        android:textColor="@color/growth_amber"
+        android:textSize="12sp" />
 </LinearLayout>

@@ -37,7 +37,7 @@ import java.io.File
 /**
  * 本地影视库：只扫描本地视频，点击海报直接播放，不再进入详情页或询问播放器。
  */
-class VideoActivity : Activity() {
+class VideoActivity : BaseActivity() {
 
     private lateinit var binding: ActivityVideoBinding
     private val videos = mutableListOf<VideoItem>()
@@ -234,14 +234,7 @@ class VideoAdapter(
             onDelete(item)
             true
         }
-        holder.itemView.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_MENU) {
-                onDelete(item)
-                true
-            } else {
-                false
-            }
-        }
+        // 菜单键不再删除；删除只走长按
     }
 
     private fun bindMeta(holder: VH, item: VideoItem) {

@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.aitv.launcher.App
 import com.aitv.launcher.Prefs
 import com.aitv.launcher.media.ImageLoader
 import com.aitv.launcher.media.MediaIndex
@@ -31,7 +32,7 @@ import java.util.Locale
  * 切换动画轮流使用淡入、左右推入、上下推入、缓慢放大、翻页，模拟 PPT 的过渡效果。
  * 任意按键或触摸立即退出，回到主页。
  */
-class IdleSlideshowActivity : Activity() {
+class IdleSlideshowActivity : BaseActivity() {
 
     private lateinit var root: FrameLayout
     private lateinit var imageA: ImageView
@@ -45,6 +46,7 @@ class IdleSlideshowActivity : Activity() {
     private var tick = 0
     private var front: ImageView? = null
     private var started = false
+    private var transitioning = false
     private var screenW = 1920
     private var screenH = 1080
 
@@ -52,7 +54,10 @@ class IdleSlideshowActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+        )
         if (android.os.Build.VERSION.SDK_INT >= 27) {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -78,9 +83,11 @@ class IdleSlideshowActivity : Activity() {
                 imageB.setImageBitmap(null)
                 front = imageA
                 loadInto(imageA, photos[0])
-                imageA.animate().alpha(1f).setDuration(700).start()
+                reveal(imageA, 0)
                 updateClock()
                 updateCounter()
+                handler.removeCallbacks(watch)
+                handler.postDelayed(watch, 1500L)
                 handler.postDelayed(advance, Prefs.idleSlideSeconds * 1000L)
             }
         }.start()
@@ -156,7 +163,13 @@ class IdleSlideshowActivity : Activity() {
         alpha = 0f
     }
 
+    /**
+     * 强制走一遍完整加载：先 cancel 掉旧 tag，再 loadFile。
+     * 否则同一张图重复装进同一个 ImageView 时，ImageLoader.prepare 会命中"同 key 早退"分支直接返回，
+     * 画面就空着——电视上看到的就是按时长轮流出现的一整屏黑。
+     */
     private fun loadInto(view: ImageView, photo: PhotoItem) {
+        ImageLoader.cancel(view)
         ImageLoader.loadFile(view, photo.path, screenW, screenH)
     }
 
@@ -166,9 +179,48 @@ class IdleSlideshowActivity : Activity() {
         index = (index + 1) % photos.size
         val next = if (front === imageA) imageB else imageA
         val prev = front ?: imageA
+        if (prev === next) {
+            // 正常不会发生；真发生了宁可原地不动，也不能去清空正在显示的那张
+            App.logWarn("相册轮播：前后是同一个图层，跳过本次切换")
+            handler.postDelayed(advance, Prefs.idleSlideSeconds * 1000L)
+            return
+        }
+        App.log("相册轮播 ${index + 1}/${photos.size} ${photos[index].name}")
         loadInto(next, photos[index])
         updateCounter()
+        // 等新图真正解码完成再过渡：解码慢时上一张继续整屏显示，不会出现半张黑片、也不会两张叠着
+        awaitBitmap(prev, next, 0)
+    }
+
+    /** 首图也等解码完成再亮相，避免先露黑底再"蹦"出照片 */
+    private fun reveal(view: ImageView, attempt: Int) {
+        if (isFinishing || isDestroyed) return
+        if (view.drawable == null && attempt < 12) {
+            handler.postDelayed({ reveal(view, attempt + 1) }, 120L)
+            return
+        }
+        view.animate().alpha(1f).setDuration(700).start()
+    }
+
+    private fun awaitBitmap(prev: ImageView, next: ImageView, attempt: Int) {
+        if (!started || isFinishing || isDestroyed) return
+        if (next.drawable == null) {
+            if (attempt < 12) {
+                handler.postDelayed({ awaitBitmap(prev, next, attempt + 1) }, 120L)
+                return
+            }
+            // 这张图在这台电视上解不出来：宁可多留上一张，也绝不切到黑屏
+            App.logWarn("相册轮播：解码超时，跳过 ${photos[index].path}")
+            handler.postDelayed(advance, Prefs.idleSlideSeconds * 1000L)
+            return
+        }
+        startTransition(prev, next)
         val duration = Prefs.idleSlideSeconds * 1000L
+        handler.postDelayed(advance, duration)
+    }
+
+    private fun startTransition(prev: ImageView, next: ImageView) {
+        transitioning = true
         when (tick % 5) {
             0 -> fade(prev, next)
             1 -> push(prev, next, horizontal = true)
@@ -178,10 +230,32 @@ class IdleSlideshowActivity : Activity() {
         }
         front = next
         tick++
-        handler.postDelayed(advance, duration)
+        handler.postDelayed({ transitioning = false }, 1100L)
     }
 
-    /** 复位两张图的变换，保证上一轮动画不会残留 */
+    /**
+     * 看门狗：停留期间只要发现当前这张被藏起来、透明度没到 1，或者干脆丢了图，立刻纠正回来。
+     * 电视长时间轮播最怕"某一次过渡没走完就黑着"，这里兜住这种情况。
+     */
+    private val watch = object : Runnable {
+        override fun run() {
+            if (!started || isFinishing || isDestroyed) return
+            val f = front
+            if (f != null) {
+                if (f.visibility != View.VISIBLE) f.visibility = View.VISIBLE
+                if (f.drawable == null) {
+                    App.logWarn("相册轮播：当前照片丢失，重新加载 ${photos[index].path}")
+                    loadInto(f, photos[index])
+                } else if (!transitioning && f.alpha < 0.999f) {
+                    f.animate().cancel()
+                    f.alpha = 1f
+                }
+            }
+            handler.postDelayed(this, 1500L)
+        }
+    }
+
+    /** 复位两张图的变换，保证上一轮动画不会残留；alpha 归零后先不露脸 */
     private fun reset(view: ImageView) {
         view.animate().cancel()
         view.translationX = 0f
@@ -194,36 +268,67 @@ class IdleSlideshowActivity : Activity() {
         view.visibility = View.VISIBLE
     }
 
+    /**
+     * 上一张收场：动画跑完立刻把它彻底移出绘制。
+     * 之前 push 转场只把上一张推到 -32% 宽、alpha 降到 0.65 就不管了，
+     * 结果旧照片一直半透明地压在新照片上，电视上看起来就是"两张图同时出现"。
+     */
+    private fun retire(prev: ImageView) {
+        prev.alpha = 0f
+        prev.translationX = 0f
+        prev.translationY = 0f
+        prev.scaleX = 1f
+        prev.scaleY = 1f
+        prev.rotationX = 0f
+        prev.rotationY = 0f
+        prev.visibility = View.INVISIBLE
+    }
+
+    /**
+     * 五种过渡都按"上一张先走干净、下一张再登场"的顺序执行。
+     * 之前是两张同时做动画（淡入淡出、推入并排），加上 push 结束后旧图残留半透明，
+     * 电视上就经常看到两张照片叠在一起。顺序执行后任何时刻屏幕上只有一张。
+     */
     private fun fade(prev: ImageView, next: ImageView) {
         reset(next)
-        next.alpha = 0f
-        next.scaleX = 1.04f
-        next.scaleY = 1.04f
-        next.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(900).start()
-        prev.animate().alpha(0f).setDuration(900).start()
+        next.scaleX = 1.06f
+        next.scaleY = 1.06f
+        // 上一张淡出很快（120ms），下一张一露面就从 0.35 起步，避免中间出现纯黑帧
+        prev.animate().alpha(0f).setDuration(120).withEndAction {
+            retire(prev)
+            next.alpha = 0.35f
+            next.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(340).start()
+        }.start()
     }
 
     private fun push(prev: ImageView, next: ImageView, horizontal: Boolean) {
         reset(next)
         next.alpha = 1f
         if (horizontal) {
+            // 上一张滑出去和下一张滑进来首尾相接（不是重叠），中间不留黑场
             next.translationX = screenW.toFloat()
-            prev.animate().translationX(-screenW * 0.32f).alpha(0.65f).setDuration(700).start()
-            next.animate().translationX(0f).setDuration(700).start()
+            next.animate().translationX(0f).setDuration(360).start()
+            prev.animate().translationX(-screenW.toFloat()).setDuration(360).withEndAction {
+                retire(prev)
+            }.start()
         } else {
             next.translationY = screenH.toFloat()
-            prev.animate().translationY(-screenH * 0.28f).alpha(0.65f).setDuration(700).start()
-            next.animate().translationY(0f).setDuration(700).start()
+            next.animate().translationY(0f).setDuration(360).start()
+            prev.animate().translationY(-screenH.toFloat()).setDuration(360).withEndAction {
+                retire(prev)
+            }.start()
         }
     }
 
     private fun zoom(prev: ImageView, next: ImageView) {
         reset(next)
-        next.alpha = 0f
         next.scaleX = 0.98f
         next.scaleY = 0.98f
-        next.animate().alpha(1f).scaleX(1.06f).scaleY(1.06f).setDuration(1600).start()
-        prev.animate().alpha(0f).scaleX(1.12f).scaleY(1.12f).setDuration(1600).start()
+        prev.animate().alpha(0f).scaleX(1.06f).scaleY(1.06f).setDuration(160).withEndAction {
+            retire(prev)
+            next.alpha = 0.4f
+            next.animate().alpha(1f).scaleX(1.02f).scaleY(1.02f).setDuration(600).start()
+        }.start()
     }
 
     private fun flip(prev: ImageView, next: ImageView) {
@@ -231,10 +336,12 @@ class IdleSlideshowActivity : Activity() {
         prev.cameraDistance = distance
         next.cameraDistance = distance
         reset(next)
-        next.alpha = 0f
         next.rotationY = -90f
-        prev.animate().rotationY(90f).alpha(0f).setDuration(600).start()
-        next.animate().rotationY(0f).alpha(1f).setDuration(600).start()
+        next.alpha = 0.3f
+        prev.animate().rotationY(90f).alpha(0f).setDuration(140).withEndAction {
+            retire(prev)
+            next.animate().rotationY(0f).alpha(1f).setDuration(360).start()
+        }.start()
     }
 
     private fun updateClock() {

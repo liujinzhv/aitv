@@ -17,7 +17,7 @@ import com.aitv.launcher.util.lightPageChrome
 import com.aitv.launcher.util.keepScreenOn
 import com.aitv.launcher.util.toast
 
-class AllAppsActivity : Activity() {
+class AllAppsActivity : BaseActivity() {
 
     private lateinit var binding: ActivityAllAppsBinding
     private var loading = false

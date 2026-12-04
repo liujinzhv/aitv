@@ -34,7 +34,7 @@ import com.aitv.launcher.util.keepScreenOn
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class VideoPlayerActivity : Activity() {
+class VideoPlayerActivity : BaseActivity() {
 
     private lateinit var binding: ActivityVideoPlayerBinding
     private var player: ExoPlayer? = null

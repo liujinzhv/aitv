@@ -26,7 +26,6 @@ import com.aitv.launcher.media.PlaylistRepo
 import com.aitv.launcher.model.AudioTrack
 import com.aitv.launcher.model.Playlist
 import com.aitv.launcher.player.MusicPlayer
-import com.aitv.launcher.player.MusicService
 import com.aitv.launcher.util.Async
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.focusScale
@@ -37,7 +36,7 @@ import com.aitv.launcher.util.keepScreenOn
 import com.aitv.launcher.util.toast
 import kotlin.math.max
 
-class MusicActivity : Activity() {
+class MusicActivity : BaseActivity() {
 
     private lateinit var binding: ActivityMusicBinding
     private val handler = Handler(Looper.getMainLooper())
@@ -181,10 +180,7 @@ class MusicActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        // 离开播放页（返回桌面 / Home / 熄屏）立刻停止播放，不在后台继续
-        if (MusicService.running || MusicPlayer.isPlaying) {
-            MusicPlayer.stop(this)
-        }
+        // 离开播放页后继续播放：由前台 MusicService 接管，回主页也能听
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -708,4 +704,5 @@ class LyricAdapter(
         }
     }
 }
+
 

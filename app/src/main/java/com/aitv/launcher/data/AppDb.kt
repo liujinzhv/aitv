@@ -19,7 +19,7 @@ import java.io.File
 object AppDb {
 
     const val DB_NAME = "mytv.db"
-    const val DB_VERSION = 2
+    const val DB_VERSION = 5
 
     private const val LEGACY_INDEX_DB = "mytv_index.db"
     private const val LEGACY_GROWTH_DB = "mytv_growth.db"
@@ -37,6 +37,16 @@ object AppDb {
             // 单库版本演进：后续版本在这里按 oldVersion 逐级 ALTER，不要 DROP 业务表
             if (oldVersion < 2) {
                 createScheduleTables(db)
+            }
+            if (oldVersion < 3) {
+                createQuizTables(db)
+            }
+            if (oldVersion < 4) {
+                // 欠缺知识点加「是否待练」开关：答对就关上，答错再打开
+                addColumnIfMissing(db, "quiz_weak", "active", "INTEGER NOT NULL DEFAULT 1")
+            }
+            if (oldVersion < 5) {
+                createFarmTables(db)
             }
         }
     }
@@ -147,6 +157,86 @@ object AppDb {
             """.trimIndent()
         )
         createScheduleTables(db)
+        createQuizTables(db)
+        createFarmTables(db)
+    }
+
+    /**
+     * 知识挑战：孩子年级、每个科目欠缺的知识点、每轮答题记录。
+     * 年级单独一张表，方便 6 月 30 日自动升级时只改一行。
+     */    private fun createQuizTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS quiz_grade (
+                pet_id TEXT PRIMARY KEY,
+                grade INTEGER NOT NULL DEFAULT 0,
+                anchor TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS quiz_weak (
+                pet_id TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                point TEXT NOT NULL,
+                wrong INTEGER NOT NULL DEFAULT 0,
+                right INTEGER NOT NULL DEFAULT 0,
+                last_wrong INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                active INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (pet_id, subject, point)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS quiz_record (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                grade INTEGER NOT NULL DEFAULT 0,
+                total INTEGER NOT NULL DEFAULT 0,
+                correct INTEGER NOT NULL DEFAULT 0,
+                detail TEXT,
+                created_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_quiz_record_pet ON quiz_record(pet_id, created_at)")
+    }
+
+    /**
+     * 开心农场：每个宠物一块地。growth 是成长值（0-100），health 是健康度（默认 80），
+     * bugs 表示有没有虫，planted_at / settled_at 用来做每天 19 点后的结算。
+     */
+    private fun createFarmTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS farm_plot (
+                pet_id TEXT PRIMARY KEY,
+                plant TEXT NOT NULL DEFAULT '',
+                growth INTEGER NOT NULL DEFAULT 0,
+                health INTEGER NOT NULL DEFAULT 80,
+                bugs INTEGER NOT NULL DEFAULT 0,
+                planted_at TEXT NOT NULL DEFAULT '',
+                settled_at TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+    }
+
+    /** 版本升级时补列：表里已经有这一列就跳过，避免重复 ALTER 报错 */    private fun addColumnIfMissing(db: SQLiteDatabase, table: String, column: String, type: String) {
+        val exists = runCatching {
+            db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                var found = false
+                while (c.moveToNext()) if (c.getString(1) == column) found = true
+                found
+            }
+        }.getOrElse { true }
+        if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN $column $type")
     }
 
     /** 成长模块的互动问答，v2 新增，独立成表避免动成长主表 */

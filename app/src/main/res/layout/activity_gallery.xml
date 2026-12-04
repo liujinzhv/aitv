@@ -41,21 +41,6 @@
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
-
-            <TextView
-                android:id="@+id/btnUpload"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_button_cream"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="20dp"
-                android:paddingTop="9dp"
-                android:paddingEnd="20dp"
-                android:paddingBottom="9dp"
-                android:text="扫码上传"
-                android:textColor="@color/light_text"
-                android:textSize="14sp" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
@@ -75,7 +60,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:text="相册还是空的\n插上 U 盘后，用手机浏览器把照片传到 U 盘 Photos 目录"
+            android:text="相册还是空的\n回「媒体」里点上传，手机扫码传照片进来"
             android:textColor="@color/light_text_dim"
             android:textSize="16sp"
             android:visibility="gone" />
@@ -90,3 +75,4 @@
             android:textSize="11sp" />
     </LinearLayout>
 </FrameLayout>
+

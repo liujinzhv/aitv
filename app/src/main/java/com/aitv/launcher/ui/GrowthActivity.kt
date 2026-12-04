@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityGrowthBinding
 import com.aitv.launcher.databinding.ItemGrowthModuleBinding
+import com.aitv.launcher.growth.FarmStore
 import com.aitv.launcher.growth.GrowthStore
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.focusScale
@@ -22,7 +23,7 @@ import java.util.Date
 import java.util.Locale
 
 /** 成长首页：萌宠家园 / 开心农场 / 成长故事 / 家长设置 */
-class GrowthActivity : Activity() {
+class GrowthActivity : BaseActivity() {
 
     private lateinit var binding: ActivityGrowthBinding
     private var focusSettled = false
@@ -52,6 +53,8 @@ class GrowthActivity : Activity() {
     override fun onResume() {
         super.onResume()
         focusSettled = false
+        // 每次进成长页，把农场欠着的日子按 19 点规则补结算
+        runCatching { FarmStore.settleAll() }
         val pets = GrowthStore.pets()
         binding.growthSubtitle.text = if (pets.isEmpty()) {
             "还没有宠物，先去家长设置里领养一只吧"
@@ -81,8 +84,15 @@ class GrowthActivity : Activity() {
                 ContextCompat.getColor(this, R.color.growth_green_soft)
             ) { startActivity(Intent(this, PetHomeActivity::class.java)) },
             Module(
+                "知识挑战",
+                "按孩子的年级和薄弱知识点出 10 道题，答完帮他找出没掌握的地方",
+                R.drawable.ic_quiz,
+                ContextCompat.getColor(this, R.color.growth_red),
+                ContextCompat.getColor(this, R.color.growth_red_soft)
+            ) { startActivity(Intent(this, QuizActivity::class.java)) },
+            Module(
                 "开心农场",
-                "用成长星星换种子，给宠物种口粮；正在开垦中，暂未开放",
+                "种胡萝卜或大白菜，答题帮它长大，满 100 就能收获；每天 19 点后结算健康",
                 R.drawable.ic_farm,
                 ContextCompat.getColor(this, R.color.growth_amber),
                 ContextCompat.getColor(this, R.color.growth_amber_soft)
@@ -105,7 +115,7 @@ class GrowthActivity : Activity() {
 
         val rows = listOf(binding.rowTop, binding.rowBottom)
         modules.forEachIndexed { index, module ->
-            val view = layoutInflater.inflate(R.layout.item_growth_module, rows[index / 2], false)
+            val view = layoutInflater.inflate(R.layout.item_growth_module, rows[0], false)
             view.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
             }
@@ -120,7 +130,7 @@ class GrowthActivity : Activity() {
             }
             view.focusScale(1.03f, 8f)
             view.setOnClickListener { module.onClick() }
-            rows[index / 2].addView(view)
+            rows[if (index < 3) 0 else 1].addView(view)
         }
 
         binding.rowTop.post { binding.rowTop.getChildAt(0)?.requestFocus() }

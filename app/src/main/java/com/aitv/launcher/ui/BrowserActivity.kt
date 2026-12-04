@@ -17,7 +17,7 @@ import com.aitv.launcher.web.BookmarkRepo
 import com.aitv.launcher.web.DownloadHelper
 
 /** 大屏浏览器：地址栏、收藏、迅雷/直链下载。 */
-class BrowserActivity : Activity() {
+class BrowserActivity : BaseActivity() {
 
     companion object {
         const val EXTRA_URL = "browser_url"

@@ -60,6 +60,13 @@ class BootReceiver : BroadcastReceiver() {
 
         // 无障碍守护的开机观察窗口（未启用无障碍时该标记不产生任何作用）。
         BootWatchdog.markBootWindow()
+
+        // 小智常驻唤醒：开机就绪后再起服务，避免和首屏抢麦克风
+        if (runCatching { Prefs.voiceWakeEnabled }.getOrDefault(false)) {
+            handler.postDelayed({
+                com.aitv.launcher.voice.WakeService.start(app)
+            }, 6_000L)
+        }
     }
 
     private fun handleRetry(app: Context, intent: Intent) {

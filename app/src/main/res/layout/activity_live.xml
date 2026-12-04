@@ -55,7 +55,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="按 OK 播放 · 长按 OK 或菜单键收藏/取消收藏 · 收藏频道自动置顶"
+            android:text="按 OK 播放 · 长按 OK 收藏/取消收藏 · 收藏频道自动置顶"
             android:textColor="@color/light_text_faint"
             android:textSize="13sp" />
 

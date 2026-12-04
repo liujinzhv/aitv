@@ -26,7 +26,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class DownloadActivity : Activity() {
+class DownloadActivity : BaseActivity() {
 
     private lateinit var binding: ActivityDownloadBinding
     private var apks: List<ApkFile> = emptyList()
