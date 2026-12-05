@@ -1,5 +1,7 @@
 package com.aitv.launcher.ui
 
+import android.content.Intent
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -9,12 +11,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.Space
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityWordMatchBinding
 import com.aitv.launcher.growth.QuizStore
 import com.aitv.launcher.growth.WordBank
+import com.aitv.launcher.growth.WordStore
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.focusScale
 import com.aitv.launcher.util.immersive
@@ -24,10 +28,11 @@ import com.aitv.launcher.util.lightPageChrome
 /**
  * 单词消消乐：一屏最多 16 张卡片，中文和英文混着放。
  * 先选一张、再选另一张，是同一个单词的中英文就一起消掉；配错就红一下再放开重选。
- * 全部消完显示用时和配错次数，可以直接再来一局。
  *
- * 词库来自开源项目 jinronga/english-words 的人教版小学英语词表（三~六年级，见 [WordBank]），
- * 顶部可以切年级，「综合」把所有年级混在一起抽。
+ * 词库来自开源项目 jinronga/english-words（见 [WordBank]），分小学 / 初中 / 高中 / 大学四段，
+ * 每段再按年级或册次选，孩子可以按自己年级玩，也可以提前学高一段的。
+ *
+ * 配错的中英文对会按孩子记进 [WordStore]，右上角「错词 n」进去就是大模型按年级出的错词练习。
  */
 class WordMatchActivity : BaseActivity() {
 
@@ -50,8 +55,16 @@ class WordMatchActivity : BaseActivity() {
     }
 
     private val cards = ArrayList<Card>()
+    private val roundEntries = ArrayList<WordBank.Entry>()
+    private val stageChips = LinkedHashMap<String, TextView>()
     private val gradeChips = LinkedHashMap<String?, TextView>()
+    private lateinit var mistakesChip: TextView
+
+    private var petId: String? = null
+    private var selectedStage: String = WordBank.STAGE_PRIMARY
     private var selectedGrade: String? = null
+    private var childGradeLabel: String = ""
+
     private var firstPick = -1
     private var matchedPairs = 0
     private var wrongCount = 0
@@ -70,40 +83,106 @@ class WordMatchActivity : BaseActivity() {
         binding.retryBtn.setOnClickListener { newRound() }
         binding.backBtn.setOnClickListener { finish() }
 
-        selectedGrade = defaultGrade()
+        petId = WordStore.currentPet()
+        childGradeLabel = runCatching {
+            QuizStore.children().firstOrNull()?.gradeLabel.orEmpty()
+        }.getOrDefault("")
+        selectedStage = WordBank.stageOfGrade(childGradeLabel) ?: WordBank.STAGE_PRIMARY
+        selectedGrade = defaultGradeOf(selectedStage)
+
+        buildStageChips()
         buildGradeChips()
+        paintChips()
         newRound()
     }
 
-    // ------------------------------------------------------------- 年级
+    override fun onResume() {
+        super.onResume()
+        if (::mistakesChip.isInitialized) paintMistakesChip()
+    }
 
-    /** 有小朋友档案且年级落在三~六年级就用他的年级，否则综合 */
-    private fun defaultGrade(): String? {
-        val names = WordBank.grades(this).map { it.name }
-        val child = runCatching { QuizStore.children().firstOrNull() }.getOrNull()
-        val label = child?.gradeLabel
-        return if (label != null && names.contains(label)) label else null
+    // ------------------------------------------------------------- 学段 / 年级
+
+    private fun defaultGradeOf(stage: String): String? {
+        val names = WordBank.grades(this, stage).map { it.name }
+        return if (stage == WordBank.stageOfGrade(childGradeLabel) && names.contains(childGradeLabel)) {
+            childGradeLabel
+        } else {
+            null
+        }
+    }
+
+    private fun buildStageChips() {
+        val row = binding.stageRow
+        row.removeAllViews()
+        stageChips.clear()
+
+        WordBank.STAGES.forEach { stage ->
+            val chip = TextView(this).apply {
+                text = stage
+                gravity = Gravity.CENTER
+                textSize = 15f
+                isFocusable = true
+                isClickable = true
+                defaultFocusHighlightEnabled = false
+                setPadding(dp(18f), 0, dp(18f), 0)
+                focusScale(1.06f, 4f)
+                setOnFocusChangeListener { _, _ -> paintChips() }
+                setOnClickListener {
+                    if (selectedStage != stage) {
+                        selectedStage = stage
+                        selectedGrade = defaultGradeOf(stage)
+                        buildGradeChips()
+                        paintChips()
+                        newRound()
+                    }
+                }
+            }
+            chip.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(42f)
+            ).apply { setMargins(0, 0, dp(10f), 0) }
+            stageChips[stage] = chip
+            row.addView(chip)
+        }
+
+        // 右端：错词本入口
+        row.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
+        mistakesChip = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 15f
+            isFocusable = true
+            isClickable = true
+            defaultFocusHighlightEnabled = false
+            setPadding(dp(18f), 0, dp(18f), 0)
+            focusScale(1.06f, 4f)
+            setOnFocusChangeListener { _, _ -> paintChips() }
+            setOnClickListener { openMistakes() }
+        }
+        mistakesChip.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(42f)
+        )
+        row.addView(mistakesChip)
+        paintMistakesChip()
     }
 
     private fun buildGradeChips() {
         val row = binding.gradeRow
         row.removeAllViews()
         gradeChips.clear()
-        val grades = WordBank.grades(this)
 
         val options = ArrayList<Pair<String?, String>>()
-        options.add(null to "综合")
-        grades.forEach { options.add(it.name to it.name) }
+        options.add(null to "全部")
+        WordBank.grades(this, selectedStage).forEach { options.add(it.name to it.name) }
 
         options.forEach { (value, label) ->
             val chip = TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
-                textSize = 15f
+                textSize = 14f
                 isFocusable = true
                 isClickable = true
                 defaultFocusHighlightEnabled = false
-                setPadding(dp(20f), 0, dp(20f), 0)
+                setPadding(dp(16f), 0, dp(16f), 0)
                 focusScale(1.06f, 4f)
                 setOnFocusChangeListener { _, _ -> paintChips() }
                 setOnClickListener {
@@ -115,20 +194,11 @@ class WordMatchActivity : BaseActivity() {
                 }
             }
             chip.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44f)
-            ).apply { setMargins(0, 0, dp(12f), 0) }
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38f)
+            ).apply { setMargins(0, 0, dp(10f), 0) }
             gradeChips[value] = chip
             row.addView(chip)
         }
-        paintChips()
-        updateSubtitle()
-    }
-
-    private fun updateSubtitle() {
-        val n = WordBank.entries(this, selectedGrade).size
-        val name = selectedGrade ?: "综合"
-        binding.wordSubtitle.text =
-            if (n > 0) "人教版 PEP · $name · $n 词 · 中英配对即消除" else "中文和英文配成一对就消失"
     }
 
     private fun paintChips() {
@@ -137,28 +207,76 @@ class WordMatchActivity : BaseActivity() {
         val dim = ContextCompat.getColor(this, R.color.light_text_dim)
         val text = ContextCompat.getColor(this, R.color.light_text)
         val stroke = ContextCompat.getColor(this, R.color.cream_stroke)
-        gradeChips.forEach { (value, chip) ->
-            val on = value == selectedGrade
+        val panel = ContextCompat.getColor(this, R.color.cream_panel)
+
+        stageChips.forEach { (stage, chip) ->
+            val on = stage == selectedStage
+            chip.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
             chip.background = GradientDrawable().apply {
-                cornerRadius = dp(22f).toFloat()
+                cornerRadius = dp(21f).toFloat()
                 when {
                     on -> {
                         setColor(accentSoft)
                         setStroke(dp(2f), accent)
                     }
                     chip.hasFocus() -> {
-                        // 光标停在这个年级上：底色不变，框加粗一点，能看出选到哪了
-                        setColor(ContextCompat.getColor(this@WordMatchActivity, R.color.cream_panel))
+                        setColor(panel)
                         setStroke(dp(2f), dim)
                     }
                     else -> {
-                        setColor(ContextCompat.getColor(this@WordMatchActivity, R.color.cream_panel))
+                        setColor(panel)
                         setStroke(dp(1f), stroke)
                     }
                 }
             }
             chip.setTextColor(if (on) accent else if (chip.hasFocus()) text else dim)
         }
+
+        gradeChips.forEach { (value, chip) ->
+            val on = value == selectedGrade
+            chip.background = GradientDrawable().apply {
+                cornerRadius = dp(19f).toFloat()
+                when {
+                    on -> {
+                        setColor(accentSoft)
+                        setStroke(dp(2f), accent)
+                    }
+                    chip.hasFocus() -> {
+                        setColor(panel)
+                        setStroke(dp(2f), dim)
+                    }
+                    else -> {
+                        setColor(panel)
+                        setStroke(dp(1f), stroke)
+                    }
+                }
+            }
+            chip.setTextColor(if (on) accent else if (chip.hasFocus()) text else dim)
+        }
+        if (::mistakesChip.isInitialized) paintMistakesChip()
+    }
+
+    private fun paintMistakesChip() {
+        val accent = ContextCompat.getColor(this, R.color.light_accent)
+        val dim = ContextCompat.getColor(this, R.color.light_text_dim)
+        val stroke = ContextCompat.getColor(this, R.color.cream_stroke)
+        val panel = ContextCompat.getColor(this, R.color.cream_panel)
+        val n = WordStore.count(petId)
+        mistakesChip.text = if (n > 0) "错词 $n · 练习" else "错词本"
+        mistakesChip.background = GradientDrawable().apply {
+            cornerRadius = dp(21f).toFloat()
+            setColor(panel)
+            setStroke(dp(2f), if (mistakesChip.hasFocus()) accent else stroke)
+        }
+        mistakesChip.setTextColor(if (mistakesChip.hasFocus() || n > 0) accent else dim)
+    }
+
+    private fun openMistakes() {
+        startActivity(
+            Intent(this, WordQuizActivity::class.java)
+                .putExtra(WordQuizActivity.EXTRA_STAGE, selectedStage)
+                .putExtra(WordQuizActivity.EXTRA_GRADE, selectedGrade.orEmpty())
+        )
     }
 
     // ------------------------------------------------------------- 开局
@@ -168,18 +286,40 @@ class WordMatchActivity : BaseActivity() {
         binding.resultPanel.visibility = View.GONE
         binding.boardContainer.removeAllViews()
         cards.clear()
+        roundEntries.clear()
         firstPick = -1
         matchedPairs = 0
         wrongCount = 0
         locked = false
 
-        val pool = WordBank.entries(this, selectedGrade)
-        val picked = pool.shuffled().take(PAIRS)
+        val pool = WordBank.entries(this, selectedStage, selectedGrade)
+        val picked = ArrayList<WordBank.Entry>()
+        val usedEn = HashSet<String>()
+        val usedCn = HashSet<String>()
+
+        fun take(entry: WordBank.Entry) {
+            if (picked.size >= PAIRS) return
+            if (!usedEn.add(entry.en.lowercase())) return
+            if (!usedCn.add(entry.cn)) return
+            picked.add(entry)
+        }
+
+        // 先把这一段里错过的词放几张进牌面，边玩边复习
+        if (pool.isNotEmpty()) {
+            val byEn = HashMap<String, WordBank.Entry>(pool.size * 2)
+            pool.forEach { byEn[it.en.lowercase()] = it }
+            WordStore.mistakes(petId, 20, selectedStage).shuffled().forEach { m ->
+                if (picked.size < 3) byEn[m.en.lowercase()]?.let { take(it) }
+            }
+            pool.shuffled().forEach { if (picked.size < PAIRS) take(it) }
+        }
+
         if (picked.isEmpty()) {
             binding.wordProgress.text = "词库为空"
             return
         }
         roundPairs = picked.size
+        roundEntries.addAll(picked)
         picked.forEachIndexed { id, pair ->
             cards.add(Card(pair.cn, id, true))
             cards.add(Card(pair.en, id, false))
@@ -196,15 +336,14 @@ class WordMatchActivity : BaseActivity() {
                 val weight = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 if (index >= cards.size) {
                     // 牌数除不尽时补空位，保证每行四张对齐
-                    val gap = View(this)
-                    row.addView(gap, weight.apply { setMargins(dp(7f), dp(7f), dp(7f), dp(7f)) })
+                    row.addView(View(this), weight.apply { setMargins(dp(7f), dp(7f), dp(7f), dp(7f)) })
                     return@repeat
                 }
                 val card = cards[index]
                 val cell = TextView(this).apply {
                     text = card.text
                     gravity = Gravity.CENTER
-                    textSize = if (card.text.length > 9) 18f else 22f
+                    textSize = if (card.text.length > 12) 16f else if (card.text.length > 9) 18f else 22f
                     isFocusable = true
                     isClickable = true
                     // 关掉系统那层灰焦点高亮，否则会盖在卡片底色上，红色/蓝色都变脏
@@ -238,6 +377,16 @@ class WordMatchActivity : BaseActivity() {
             }
         }, 140L)
     }
+
+    private fun updateSubtitle() {
+        val n = WordBank.entries(this, selectedStage, selectedGrade).size
+        val gradeText = selectedGrade ?: "全部"
+        binding.wordSubtitle.text =
+            if (n > 0) "$selectedStage · $gradeText · $n 词 · 中英配对即消除" else "中文和英文配成一对就消失"
+    }
+
+    private fun gradeOfRound(): String =
+        selectedGrade ?: (WordBank.grades(this, selectedStage).firstOrNull()?.name ?: "")
 
     // ------------------------------------------------------------- 选牌
 
@@ -274,6 +423,9 @@ class WordMatchActivity : BaseActivity() {
             card.wrong = true
             paint(first)
             paint(card)
+            // 配错的两张牌都记一笔错词，回头大模型会按这些词出题
+            listOf(first, card).forEach { recordMistake(it, correct = false) }
+            paintMistakesChip()
             handler.postDelayed({
                 if (isFinishing) return@postDelayed
                 first.wrong = false
@@ -286,6 +438,17 @@ class WordMatchActivity : BaseActivity() {
                 paint(card)
             }, 620L)
         }
+    }
+
+    private fun recordMistake(card: Card, correct: Boolean) {
+        val entry = roundEntries.getOrNull(card.pairId) ?: return
+        WordStore.record(
+            petId = petId,
+            stage = selectedStage,
+            grade = gradeOfRound(),
+            entry = entry,
+            correct = correct
+        )
     }
 
     private fun eliminate(a: Card, b: Card) {
@@ -315,6 +478,11 @@ class WordMatchActivity : BaseActivity() {
         }
         firstPick = -1
         locked = false
+        // 配对了，把这对词在错词本里的「答对」记上一笔
+        roundEntries.getOrNull(a.pairId)?.let { entry ->
+            WordStore.record(petId, selectedStage, gradeOfRound(), entry, correct = true)
+        }
+        paintMistakesChip()
 
         if (matchedPairs >= roundPairs) {
             handler.postDelayed({ if (!isFinishing) finishRound() }, 460L)
@@ -330,6 +498,7 @@ class WordMatchActivity : BaseActivity() {
         binding.resultDetail.text = "用时 $seconds 秒 · 配错 $wrongCount 次"
         binding.resultPanel.visibility = View.VISIBLE
         binding.retryBtn.requestFocus()
+        paintMistakesChip()
     }
 
     // ------------------------------------------------------------- 画卡片

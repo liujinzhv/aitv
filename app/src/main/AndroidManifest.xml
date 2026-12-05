@@ -143,6 +143,12 @@
             android:theme="@style/LightPageTheme" />
 
         <activity
+            android:name=".ui.WordQuizActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/LightPageTheme" />
+
+        <activity
             android:name=".ui.PetHomeActivity"
             android:exported="false"
             android:screenOrientation="unspecified"

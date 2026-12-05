@@ -19,7 +19,7 @@ import java.io.File
 object AppDb {
 
     const val DB_NAME = "mytv.db"
-    const val DB_VERSION = 5
+    const val DB_VERSION = 6
 
     private const val LEGACY_INDEX_DB = "mytv_index.db"
     private const val LEGACY_GROWTH_DB = "mytv_growth.db"
@@ -47,6 +47,9 @@ object AppDb {
             }
             if (oldVersion < 5) {
                 createFarmTables(db)
+            }
+            if (oldVersion < 6) {
+                createWordTables(db)
             }
         }
     }
@@ -159,6 +162,30 @@ object AppDb {
         createScheduleTables(db)
         createQuizTables(db)
         createFarmTables(db)
+        createWordTables(db)
+    }
+
+    /**
+     * 单词消消乐的错词本：一个孩子一个单词一行，记错了几次、对了几次，
+     * 以及出错时在哪一段 / 哪个年级，供大模型按年级出题。
+     */
+    private fun createWordTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS word_mistake (
+                pet_id TEXT NOT NULL,
+                en TEXT NOT NULL,
+                cn TEXT NOT NULL,
+                stage TEXT NOT NULL DEFAULT '',
+                grade TEXT NOT NULL DEFAULT '',
+                wrong INTEGER NOT NULL DEFAULT 0,
+                right INTEGER NOT NULL DEFAULT 0,
+                last_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (pet_id, en)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_word_mistake_pet ON word_mistake(pet_id, wrong)")
     }
 
     /**

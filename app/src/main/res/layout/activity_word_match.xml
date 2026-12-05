@@ -49,12 +49,21 @@
                 android:textSize="15sp" />
         </LinearLayout>
 
-        <!-- 年级切换：综合 / 三年级 / 四年级 / 五年级 / 六年级 -->
+        <!-- 学段：小学 / 初中 / 高中 / 大学，右端是错词本入口 -->
+        <LinearLayout
+            android:id="@+id/stageRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+
+        <!-- 当前学段下的年级 -->
         <LinearLayout
             android:id="@+id/gradeRow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="6dp"
             android:orientation="horizontal" />
 
         <LinearLayout

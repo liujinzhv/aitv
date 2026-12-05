@@ -99,7 +99,7 @@ class GrowthActivity : BaseActivity() {
             ) { startActivity(Intent(this, QuizActivity::class.java)) },
             Module(
                 "单词消消乐",
-                "人教版 PEP 三~六年级词库，选年级开局，中文和英文配成一对就消掉；每局 8 对，配错只红一下",
+                "小学到大学四段词库，按年级选；配错的词记进错词本，大模型照错词出题",
                 R.drawable.ic_word,
                 ContextCompat.getColor(this, R.color.growth_teal),
                 ContextCompat.getColor(this, R.color.growth_teal_soft)

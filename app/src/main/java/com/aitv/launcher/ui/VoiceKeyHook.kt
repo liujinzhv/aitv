@@ -28,7 +28,8 @@ object VoiceKeyHook {
         "PhotoViewActivity",
         "VoiceActivity",
         "LockScreenActivity",
-        "WordMatchActivity"
+        "WordMatchActivity",
+        "WordQuizActivity"
     )
 
     /** 长按确认键：直接开语音面板（一句话就执行，不用唤醒词） */

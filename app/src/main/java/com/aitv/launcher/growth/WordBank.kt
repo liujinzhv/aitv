@@ -4,9 +4,14 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * 单词库：直接用开源项目 jinronga/english-words 整理的人教版小学英语词表
- * （https://github.com/jinronga/english-words ，小学 三年级~六年级，上下册合并）。
- * 词表随包放在 assets/words_pep.json，离线可用；按年级分组，进游戏时选年级。
+ * 单词库：直接用开源项目 jinronga/english-words 整理的人教版词表
+ * （https://github.com/jinronga/english-words）。
+ *
+ * 分四段，每段一个 assets 文件，按需加载，避免开机就把一万多词全解析一遍：
+ * - 小学：人教版 PEP 三~六年级（words_pep.json）
+ * - 初中：人教版 七~九年级（words_junior.json）
+ * - 高中：人教版 必修 / 选修（words_senior.json）
+ * - 大学：四级 / 六级（words_college.json）
  */
 object WordBank {
 
@@ -16,30 +21,60 @@ object WordBank {
 
     const val SOURCE = "github.com/jinronga/english-words"
 
-    @Volatile
-    private var cache: List<Grade>? = null
+    const val STAGE_PRIMARY = "小学"
+    const val STAGE_JUNIOR = "初中"
+    const val STAGE_SENIOR = "高中"
+    const val STAGE_COLLEGE = "大学"
 
+    val STAGES = listOf(STAGE_PRIMARY, STAGE_JUNIOR, STAGE_SENIOR, STAGE_COLLEGE)
+
+    private val assetOf = mapOf(
+        STAGE_PRIMARY to "words_pep.json",
+        STAGE_JUNIOR to "words_junior.json",
+        STAGE_SENIOR to "words_senior.json",
+        STAGE_COLLEGE to "words_college.json"
+    )
+
+    /** 词表文件里的年级是乱序的，按这个顺序排 */
+    private val orderOf = mapOf(
+        STAGE_PRIMARY to listOf("三年级", "四年级", "五年级", "六年级"),
+        STAGE_JUNIOR to listOf("七年级", "八年级", "九年级"),
+        STAGE_SENIOR to listOf("必修", "选修"),
+        STAGE_COLLEGE to listOf("四级", "六级")
+    )
+
+    private val cache = HashMap<String, List<Grade>>()
     private val lock = Any()
 
-    fun grades(ctx: Context): List<Grade> {
-        cache?.let { return it }
+    fun grades(ctx: Context, stage: String): List<Grade> {
+        cache[stage]?.let { return it }
         synchronized(lock) {
-            cache?.let { return it }
-            val list = runCatching { parse(ctx) }.getOrElse { emptyList() }
-            cache = list
+            cache[stage]?.let { return it }
+            val list = runCatching { parse(ctx, stage) }.getOrElse { emptyList() }
+            cache[stage] = list
             return list
         }
     }
 
-    /** grade 传 null 表示综合（所有年级混着抽） */
-    fun entries(ctx: Context, grade: String?): List<Entry> {
-        val all = grades(ctx)
+    /** grade 传 null 表示这一段所有年级混着抽 */
+    fun entries(ctx: Context, stage: String, grade: String?): List<Entry> {
+        val all = grades(ctx, stage)
         if (grade == null) return all.flatMap { it.entries }
         return all.firstOrNull { it.name == grade }?.entries.orEmpty()
     }
 
-    private fun parse(ctx: Context): List<Grade> {
-        val text = ctx.assets.open("words_pep.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+    fun total(ctx: Context, stage: String): Int = grades(ctx, stage).sumOf { g -> g.entries.size }
+
+    /** 年级 → 学段：一~六年级算小学，七~九年级算初中，其余返回 null 交给调用方兜底 */
+    fun stageOfGrade(gradeLabel: String): String? = when (gradeLabel) {
+        "一年级", "二年级", "三年级", "四年级", "五年级", "六年级" -> STAGE_PRIMARY
+        "七年级", "八年级", "九年级" -> STAGE_JUNIOR
+        else -> null
+    }
+
+    private fun parse(ctx: Context, stage: String): List<Grade> {
+        val asset = assetOf[stage] ?: return emptyList()
+        val text = ctx.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
         val root = JSONObject(text)
         val arr = root.optJSONArray("grades") ?: return emptyList()
         val out = ArrayList<Grade>(arr.length())
@@ -56,8 +91,7 @@ object WordBank {
             }
             if (name.isNotEmpty() && entries.isNotEmpty()) out.add(Grade(name, entries))
         }
-        // 词表文件本身是倒着放的，这里按三→六排好
-        val order = listOf("三年级", "四年级", "五年级", "六年级")
+        val order = orderOf[stage].orEmpty()
         return out.sortedBy { g -> order.indexOf(g.name).let { if (it < 0) order.size else it } }
     }
 }
