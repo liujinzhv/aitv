@@ -802,22 +802,6 @@ class SettingsActivity : BaseActivity() {
         ) {
             UpdatePrompt.manualCheck(this)
         }
-        addRow(
-            "联系开发",
-            "使用中遇到问题、想要新功能，关注抖音账号获取更多帮助",
-            "抖音 34627425693"
-        ) {
-            AlertDialog.Builder(this)
-                .setTitle("联系开发")
-                .setMessage(
-                    "关注抖音账号 34627425693 获取更多帮助。\n\n" +
-                        "「维护与关于 → 关于」里有抖音二维码，扫一下就能关注。\n\n" +
-                        "遇到问题可以在评论或私信里说清楚：电视型号、当前版本 ${BuildConfig.VERSION_NAME}、" +
-                        "以及出现问题的页面和操作步骤，方便定位。"
-                )
-                .setPositiveButton("知道了", null)
-                .show()
-        }
         addRow("关于 智慧家庭TV", "Android 8 TV 桌面 · 本地媒体中心", "版本 ${BuildConfig.VERSION_NAME}") {
             // 关于里带一张抖音名片，扫一下就能关注开发者
             val column = LinearLayout(this).apply {
