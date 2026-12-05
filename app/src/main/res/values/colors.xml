@@ -36,6 +36,8 @@
     <color name="growth_purple_soft">#ECE5F8</color>
     <color name="growth_red">#C0392B</color>
     <color name="growth_red_soft">#F9E4E1</color>
+    <color name="growth_teal">#1F7A72</color>
+    <color name="growth_teal_soft">#DDF0ED</color>
     <color name="health_good">#3FA46A</color>
     <color name="health_warn">#D98A2B</color>
     <color name="health_bad">#C0392B</color>
