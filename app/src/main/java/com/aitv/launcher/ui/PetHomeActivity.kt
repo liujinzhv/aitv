@@ -12,6 +12,7 @@ import com.aitv.launcher.growth.Pet
 import com.aitv.launcher.growth.ScenePlace
 import com.aitv.launcher.growth.SceneSlot
 import com.aitv.launcher.growth.SlotTime
+import com.aitv.launcher.growth.WordTips
 import com.aitv.launcher.util.immersive
 import com.aitv.launcher.util.keepScreenOn
 import com.aitv.launcher.util.lightPageChrome
@@ -38,6 +39,8 @@ class PetHomeActivity : BaseActivity() {
     private var pets: List<Pet> = emptyList()
     private var currentSlot: SlotTime = SlotTime(SceneSlot.FREE, 20 * 60, 21 * 60)
     private var ticker: Handler? = null
+    /** 底部的背单词小提示，随机轮播 */
+    private var wordTips: WordTips.Player? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -67,6 +70,7 @@ class PetHomeActivity : BaseActivity() {
         keepScreenOn()
 
         binding.btnEmptyAdd.setOnClickListener { finish() }
+        wordTips = WordTips.Player(binding.petWordTip)
 
     }
 
@@ -94,6 +98,7 @@ class PetHomeActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        wordTips?.start()
         ticker?.removeCallbacks(tick)
         ticker?.removeCallbacks(bubbleTick)
         ticker = Handler(Looper.getMainLooper()).also {
@@ -103,6 +108,7 @@ class PetHomeActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        wordTips?.stop()
         ticker?.removeCallbacks(tick)
         ticker?.removeCallbacks(bubbleTick)
         ticker = null

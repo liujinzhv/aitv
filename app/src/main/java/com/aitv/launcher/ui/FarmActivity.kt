@@ -13,6 +13,7 @@ import com.aitv.launcher.databinding.ActivityFarmBinding
 import com.aitv.launcher.growth.FarmStore
 import com.aitv.launcher.growth.GrowthStore
 import com.aitv.launcher.growth.Pet
+import com.aitv.launcher.growth.WordTips
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.focusScale
 import com.aitv.launcher.util.immersive
@@ -30,6 +31,8 @@ class FarmActivity : BaseActivity() {
 
     private lateinit var binding: ActivityFarmBinding
     private var selectedPetId: String? = null
+    /** 植物旁边的背单词小提示，随机轮播 */
+    private var wordTips: WordTips.Player? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,11 +50,18 @@ class FarmActivity : BaseActivity() {
         binding.btnSeedCarrot.setOnClickListener { seed(FarmStore.PLANTS[0]) }
         binding.btnSeedCabbage.setOnClickListener { seed(FarmStore.PLANTS[1]) }
         binding.btnHarvest.setOnClickListener { harvest() }
+        wordTips = WordTips.Player(binding.farmWordTip)
     }
 
     override fun onResume() {
         super.onResume()
         build()
+        wordTips?.start()
+    }
+
+    override fun onPause() {
+        wordTips?.stop()
+        super.onPause()
     }
 
     private fun build() {
