@@ -212,7 +212,8 @@ class MainActivity : BaseActivity() {
         val weekdays = arrayOf("星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六")
         val week = weekdays[(calendar.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
         binding.dateText.text = SimpleDateFormat("M月d日", Locale.CHINA).format(now) +
-            "  " + week + "  ·  " + lunarText(now.time)
+            "  " + week
+        binding.lunarText.text = lunarLabel(now.time)
 
         binding.greetingText.text = when (calendar.get(Calendar.HOUR_OF_DAY)) {
             in 5..10 -> "早上好，今天也要好好生活"
@@ -223,7 +224,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    private fun lunarText(millis: Long): String {
+    private fun lunarLabel(millis: Long): String {
         val cc = ChineseCalendar()
         cc.timeInMillis = millis
         val month = cc.get(ChineseCalendar.MONTH).coerceIn(0, 11)
@@ -332,7 +333,12 @@ class MainActivity : BaseActivity() {
         releaseVideoWallpaper()
         binding.homeWallpaperImage.setImageDrawable(null)
         binding.homeWallpaperImage.visibility = View.GONE
-        val hasSystemWallpaper = SystemWallpaper.hasWallpaper(this)
+        // 电视端始终跟随系统壁纸；手机竖屏按设置里的「使用系统壁纸」开关决定，没有壁纸时回退内置底图
+        val hasSystemWallpaper = if (isPhonePortrait) {
+            Prefs.useSystemWallpaper && SystemWallpaper.hasWallpaper(this)
+        } else {
+            SystemWallpaper.hasWallpaper(this)
+        }
         binding.bgLayer.visibility =
             if (hasSystemWallpaper) View.GONE else View.VISIBLE
 
@@ -411,6 +417,8 @@ class MainActivity : BaseActivity() {
         binding.clockText.setShadowLayer(dp(12f).toFloat(), 0f, dp(3f).toFloat(), glow)
         binding.dateText.setTextColor(dim)
         binding.dateText.setShadowLayer(dp(9f).toFloat(), 0f, dp(2f).toFloat(), glow)
+        binding.lunarText.setTextColor(faint)
+        binding.lunarText.setShadowLayer(dp(9f).toFloat(), 0f, dp(2f).toFloat(), glow)
         binding.greetingText.setTextColor(faint)
         binding.greetingText.setShadowLayer(dp(9f).toFloat(), 0f, dp(2f).toFloat(), glow)
 
@@ -433,52 +441,71 @@ class MainActivity : BaseActivity() {
     private fun buildFeatureCards() {
         binding.featureRow.removeAllViews()
 
-        addCard("直播", R.drawable.ic_tv, 0xFF7A1F2B.toInt(), 0xFFD1465A.toInt()) {
-            startActivity(Intent(this, LiveActivity::class.java))
+        val items = listOf(
+            FeatureSpec("直播", R.drawable.ic_tv, 0xFF7A1F2B.toInt(), 0xFFD1465A.toInt()) {
+                startActivity(Intent(this, LiveActivity::class.java))
+            },
+            FeatureSpec("媒体", R.drawable.ic_media, 0xFF123C66.toInt(), 0xFF2D7BD6.toInt()) {
+                startActivity(Intent(this, MediaActivity::class.java))
+            },
+            FeatureSpec("成长", R.drawable.ic_growth, 0xFF1C513E.toInt(), 0xFF35A47A.toInt()) {
+                startActivity(Intent(this, GrowthActivity::class.java))
+            },
+            FeatureSpec("应用", R.drawable.ic_apps, 0xFF12524C.toInt(), 0xFF2AA79B.toInt()) {
+                startActivity(Intent(this, AllAppsActivity::class.java))
+            },
+            FeatureSpec("设置", R.drawable.ic_settings, 0xFF2A3038.toInt(), 0xFF556171.toInt()) {
+                startActivity(Intent(this, SettingsActivity::class.java))
+            }
+        )
+
+        if (!isPhonePortrait) {
+            items.forEach { addCard(binding.featureRow, it) }
+            return
         }
 
-        addCard("媒体", R.drawable.ic_media, 0xFF123C66.toInt(), 0xFF2D7BD6.toInt()) {
-            startActivity(Intent(this, MediaActivity::class.java))
-        }
-
-        addCard("成长", R.drawable.ic_growth, 0xFF1C513E.toInt(), 0xFF35A47A.toInt()) {
-            startActivity(Intent(this, GrowthActivity::class.java))
-        }
-
-        addCard("应用", R.drawable.ic_apps, 0xFF12524C.toInt(), 0xFF2AA79B.toInt()) {
-            startActivity(Intent(this, AllAppsActivity::class.java))
-        }
-
-        addCard("设置", R.drawable.ic_settings, 0xFF2A3038.toInt(), 0xFF556171.toInt()) {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
+        // 手机竖屏：和电视一样一排并排，摆在屏幕最下方的 dock 位置
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        // 一格宽 = 屏宽减去左右内边距再五等分，行高跟它一样，保证是正方形
+        val metrics = resources.displayMetrics
+        // 这个 Activity 的配置是强制竖屏的，屏幕宽取长短边里较小的那个才稳
+        val screenW = minOf(metrics.widthPixels, metrics.heightPixels)
+        val tile = (screenW - dp(36f)) / 5
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, tile
+        )
+        items.forEach { addCard(row, it) }
+        binding.featureRow.addView(row)
     }
 
-    private fun addCard(
-        title: String,
-        iconRes: Int,
-        color1: Int,
-        color2: Int,
-        onClick: () -> Unit
-    ) {
-        val view = layoutInflater.inflate(R.layout.view_feature_card, binding.featureRow, false)
-        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-            setMargins(dp(12f), dp(10f), dp(12f), dp(10f))
-        }
+    private data class FeatureSpec(
+        val title: String,
+        val iconRes: Int,
+        val color1: Int,
+        val color2: Int,
+        val onClick: () -> Unit
+    )
+
+    private fun addCard(parent: ViewGroup, item: FeatureSpec) {
+        val view = layoutInflater.inflate(R.layout.view_feature_card, parent, false)
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        lp.setMargins(dp(6f), dp(4f), dp(6f), dp(4f))
         view.layoutParams = lp
 
         val card = ViewFeatureCardBinding.bind(view)
-        card.cardIcon.setImageResource(iconRes)
-        card.cardTitle.text = title
+        card.cardIcon.setImageResource(item.iconRes)
+        // 手机首页只留图标，不显示名字
+        card.cardTitle.text = item.title
+        if (isPhonePortrait) card.cardTitle.visibility = View.GONE
 
-        view.background = featureCardBackground(this, color1, color2, lightHome)
-        view.tag = intArrayOf(color1, color2)
+        view.background = featureCardBackground(this, item.color1, item.color2, lightHome)
+        view.tag = intArrayOf(item.color1, item.color2)
         view.focusScale(1.06f)
-        view.setOnClickListener { onClick() }
+        view.setOnClickListener { item.onClick() }
 
-        binding.featureRow.addView(view)
+        parent.addView(view)
     }
-
     private fun updateWeather(force: Boolean) {
         val cached = WeatherRepo.cached()
         if (cached != null) {

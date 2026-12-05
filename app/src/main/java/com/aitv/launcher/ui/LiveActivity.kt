@@ -80,7 +80,7 @@ class LiveActivity : BaseActivity() {
             onClick = { channel -> play(channel) },
             onFavorite = { channel -> toggleFavorite(channel) }
         )
-        val columns = if (resources.configuration.screenWidthDp >= 1100) 4 else 3
+        val columns = if (isPhonePortrait) 3 else if (resources.configuration.screenWidthDp >= 1100) 4 else 3
         val grid = GridLayoutManager(this, columns)
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {

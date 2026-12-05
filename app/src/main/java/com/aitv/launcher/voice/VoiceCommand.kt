@@ -54,8 +54,12 @@ sealed class VoiceCommand {
 
     companion object {
 
-        /** 唤醒词常见同音写法：系统/云端识别经常把「智」听成「志」「治」「致」 */
+        /** 唤醒词固定为「小智小智」，不再由设置页改写 */
+        const val WAKE_WORD = "小智小智"
+
+        /** 唤醒词常见同音写法：系统识别经常把「智」听成「志」「治」「致」 */
         private val WAKE_ALIASES = listOf(
+            WAKE_WORD,
             "小智", "小志", "晓智", "小之", "小治", "小致", "小制",
             // 离线小模型远场识别常把这些音听错，实测出现过「角质」
             "角质", "小只", "小芝", "小枝", "小织", "晓志", "小值", "小植"
@@ -67,8 +71,8 @@ sealed class VoiceCommand {
          * 「晓智」「小之」这类不在词表里，塞进去会被忽略（无害但也没用）。
          * 限定词表后解码空间从几万词缩到几个词，同一段音频快约 20 倍。
          */
-        fun wakeGrammar(wakeWord: String = "小智"): String {
-            val words = listOf("小智", "小志", "角质", wakeWord)
+        fun wakeGrammar(): String {
+            val words = listOf(WAKE_WORD, "小智", "小志", "角质")
                 .filter { it.isNotBlank() }
                 .distinct()
                 .map { "\"$it\"" }
@@ -76,11 +80,10 @@ sealed class VoiceCommand {
         }
 
         /** 去掉句首唤醒词和标点，剩下的是真正的指令 */
-        fun stripWake(raw: String, wakeWord: String = "小智"): String {
+        fun stripWake(raw: String): String {
             var text = raw.trim()
             text = text.replace(Regex("[\\s，。,.、!！?？~～]+"), "")
-            val aliases = (WAKE_ALIASES + wakeWord).filter { it.isNotBlank() }
-            for (alias in aliases.sortedByDescending { it.length }) {
+            for (alias in WAKE_ALIASES.sortedByDescending { it.length }) {
                 text = text.replace(alias, "")
             }
             // 「你好小智」「喂小智」这类前缀
@@ -90,13 +93,13 @@ sealed class VoiceCommand {
             return text
         }
 
-        fun containsWake(raw: String, wakeWord: String = "小智"): Boolean {
+        fun containsWake(raw: String): Boolean {
             val text = raw.replace(Regex("[\\s，。,.、!！?？]+"), "")
-            return (WAKE_ALIASES + wakeWord).any { it.isNotBlank() && text.contains(it) }
+            return WAKE_ALIASES.any { text.contains(it) }
         }
 
-        fun parse(raw: String, wakeWord: String = "小智"): VoiceCommand {
-            val text = stripWake(raw, wakeWord)
+        fun parse(raw: String): VoiceCommand {
+            val text = stripWake(raw)
             if (text.isBlank()) return Unknown
 
             // 1. 直播换台 / 指定频道

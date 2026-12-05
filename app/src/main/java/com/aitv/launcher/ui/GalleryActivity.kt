@@ -56,11 +56,12 @@ class GalleryActivity : BaseActivity() {
             binding.emptyText.text = "相册还是空的\n先回「媒体」里用上传，传一张照片再回来选壁纸"
         }
 
-        val grid = GridLayoutManager(this, 6)
+        val photoCols = if (isPhonePortrait) 3 else 6
+        val grid = GridLayoutManager(this, photoCols)
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {
                 val adapter = binding.photoGrid.adapter as? GalleryAdapter ?: return 1
-                return if (adapter.isHeader(position)) 6 else 1
+                return if (adapter.isHeader(position)) photoCols else 1
             }
         }
         binding.photoGrid.layoutManager = grid

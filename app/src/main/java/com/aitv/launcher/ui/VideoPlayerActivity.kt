@@ -2,6 +2,7 @@ package com.aitv.launcher.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -62,6 +63,9 @@ class VideoPlayerActivity : BaseActivity() {
     private var resolving = false
     private var webMode = false
 
+    /** 本地文件已经不存在：弹过「资源已过期」，别再让 onStart 重建播放器 */
+    private var missingResource = false
+
     private var retryCount = 0
     private var readyAt = 0L
     private var resumePositionMs = 0L
@@ -76,6 +80,8 @@ class VideoPlayerActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 播放页跟随重力感应：竖着看竖屏，手机转过去就自动横屏铺满
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         binding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         immersive()
@@ -89,7 +95,9 @@ class VideoPlayerActivity : BaseActivity() {
         localFile = file
         isVodClip = streamUrl?.let { isMp4(it) } == true
         if (file != null && !file.exists()) {
-            showStatus("视频不存在：$path")
+            // 索引里还留着，文件已经被删了：提示并重新扫描，不要拿不存在的文件去起播放器
+            missingResource = true
+            MediaMissing.show(this, "视频") { if (!isFinishing) finish() }
             return
         }
 
@@ -150,6 +158,13 @@ class VideoPlayerActivity : BaseActivity() {
         if (!isLiveMode) {
             val file = localFile
             if (file != null) {
+                if (!file.exists()) {
+                    // 播到一半文件被删 / 存储掉线：提示并重新扫描
+                    missingResource = true
+                    player?.stop()
+                    MediaMissing.show(this, "视频") { if (!isFinishing) finish() }
+                    return
+                }
                 handOffToSystemPlayer("内置解码器不支持这个视频（${error.errorCodeName}）")
                 return
             }
@@ -577,7 +592,7 @@ class VideoPlayerActivity : BaseActivity() {
             return
         }
         // 从后台回来重建播放器，接着刚才的位置继续放
-        if (localFile != null && player == null) {
+        if (!missingResource && localFile != null && player == null) {
             triedCompatDecode = false
             retryCount = 0
             readyAt = 0L

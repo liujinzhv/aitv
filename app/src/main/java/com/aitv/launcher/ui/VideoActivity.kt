@@ -59,7 +59,7 @@ class VideoActivity : BaseActivity() {
             binding.localHint.text = "选择一部视频作为桌面背景，静音循环播放\n按 OK 应用 · 按返回键取消"
         }
 
-        binding.videoGrid.layoutManager = GridLayoutManager(this, 4)
+        binding.videoGrid.layoutManager = GridLayoutManager(this, if (isPhonePortrait) 2 else 4)
         binding.videoGrid.setHasFixedSize(true)
         // 元数据回填会 notifyItemChanged；默认 item 动画会和焦点放大动画抢 ViewPropertyAnimator，
         // 低内存电视上容易在动画结束回调里 removeView 而崩溃，列表页直接关掉 item 动画。

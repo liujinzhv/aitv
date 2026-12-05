@@ -75,7 +75,7 @@ class VoiceActivity : BaseActivity() {
         }
         val engine = AsrEngine.create(this)
         if (!engine.isAvailable()) {
-            state(if (Prefs.voiceAsrMode == "cloud") "云端识别还没配置好" else "这台电视没有系统语音识别")
+            state("这台设备没有可用的语音识别")
             finishSoon(1800)
             return
         }
@@ -100,7 +100,7 @@ class VoiceActivity : BaseActivity() {
         val text = raw.trim()
         if (text.isBlank()) return
         binding.voiceText.text = text
-        if (VoiceCommand.stripWake(text, Prefs.voiceWakeWord).isBlank()) {
+        if (VoiceCommand.stripWake(text).isBlank()) {
             // 只喊了「小智」，没有指令：再等一句
             if (!retried) {
                 retried = true
@@ -117,7 +117,7 @@ class VoiceActivity : BaseActivity() {
         session?.cancel()
         session = null
 
-        val command = VoiceCommand.parse(text, Prefs.voiceWakeWord)
+        val command = VoiceCommand.parse(text)
         com.aitv.launcher.App.log("小智：$text → $command")
 
         // 本地规则只落到「按名字开应用」这种低置信结果时，再让设置里配置的大模型理解一次

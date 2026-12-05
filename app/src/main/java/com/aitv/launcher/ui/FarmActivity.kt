@@ -25,6 +25,9 @@ import com.aitv.launcher.util.lightPageChrome
  */
 class FarmActivity : BaseActivity() {
 
+    /** 开心农场是场景动画，手机上也要横屏 */
+    override val gameLandscape: Boolean = true
+
     private lateinit var binding: ActivityFarmBinding
     private var selectedPetId: String? = null
 

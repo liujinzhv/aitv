@@ -71,6 +71,7 @@ object WallpaperStore {
                 temp.delete()
             }
             clearVideoPref(context)
+            com.aitv.launcher.Prefs.useSystemWallpaper = false
             dest.length() > 0
         }.getOrDefault(false)
     }
@@ -81,6 +82,7 @@ object WallpaperStore {
         if (!file.isFile || file.length() <= 0) return false
         clearImage(context)
         return runCatching {
+            com.aitv.launcher.Prefs.useSystemWallpaper = false
             context.getSharedPreferences(SP_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_VIDEO, file.absolutePath)
@@ -91,6 +93,7 @@ object WallpaperStore {
     fun clear(context: Context): Boolean {
         clearImage(context)
         clearVideoPref(context)
+        com.aitv.launcher.Prefs.useSystemWallpaper = false
         return true
     }
 

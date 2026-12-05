@@ -37,8 +37,7 @@ class PhotoViewActivity : BaseActivity() {
         photoPath = intent.getStringExtra(EXTRA_PATH) ?: ""
         val file = File(photoPath)
         if (!file.exists()) {
-            toast("图片不存在")
-            finish()
+            MediaMissing.show(this, "图片") { if (!isFinishing) finish() }
             return
         }
         binding.photoName.text = file.name

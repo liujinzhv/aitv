@@ -4,38 +4,19 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.KeyEvent
-import android.view.ViewGroup
 import android.view.Window
-import android.view.WindowManager
-import android.widget.FrameLayout
 
 /**
- * 全局浮动小猫 + 「长按菜单键」直接唤起语音。
+ * 「长按菜单键 / 长按确认键」直接唤起语音面板，不需要先喊唤醒词。
+ * 短按菜单键不再有功能。
  *
- * - 小猫是加在 decorView 上的一个不吃焦点的 View，跟着每个页面的 resume / pause 走，
- *   页面一停就摘掉并停动画，不在后台白跑。
- * - 视频播放页（VideoPlayerActivity / LiveActivity）、语音面板、锁屏、屏保、全屏看图不加猫。
- * - 长按菜单键（>=550ms）＝选中小猫并直接开语音面板，不需要先喊「小智」；短按菜单键不再有功能。
+ * 以前这里还挂着一只浮动小猫，现已去掉，只保留按键代理。
  */
-object CatOverlay {
+object VoiceKeyHook {
 
     private const val LONG_PRESS_MS = 550L
     private val main = Handler(Looper.getMainLooper())
-    private var cat: FloatingCatView? = null
-    private var host: ViewGroup? = null
-
-    /** 这些页面不显示小猫（播放视频 / 全屏内容 / 已经在语音里） */
-    private val HIDDEN_ON = setOf(
-        "VideoPlayerActivity",
-        "LiveActivity",
-        "VoiceActivity",
-        "LockScreenActivity",
-        "IdleSlideshowActivity",
-        "PhotoViewActivity",
-        "BrowserActivity"
-    )
 
     /**
      * 这些页面不拦「长按确认键」：
@@ -49,62 +30,24 @@ object CatOverlay {
         "LockScreenActivity"
     )
 
-    fun attach(activity: Activity) {
-        if (activity.javaClass.simpleName in HIDDEN_ON) {
-            detach(activity)
-            return
-        }
-        val decor = activity.window?.decorView as? ViewGroup ?: return
-        val view = cat ?: runCatching { FloatingCatView(activity) }.getOrNull() ?: return
-        cat = view
-        if (view.parent === decor) {
-            view.start()
-            return
-        }
-        (view.parent as? ViewGroup)?.removeView(view)
-        val size = dp(activity, 84)
-        val lp = FrameLayout.LayoutParams(size, size).apply {
-            gravity = Gravity.BOTTOM or Gravity.END
-            rightMargin = dp(activity, 34)
-            bottomMargin = dp(activity, 250)
-        }
-        runCatching { decor.addView(view, lp) }.onSuccess {
-            host = decor
-            view.start()
-        }
-    }
-
-    fun detach(activity: Activity) {
-        val view = cat ?: return
-        val container = view.parent as? ViewGroup ?: return
-        if (activity.window?.decorView !== container) return
-        view.stop()
-        container.removeView(view)
-        host = null
-    }
-
-    /** 长按确认键：选中猫 → 直接开语音面板（一句话就执行，不用唤醒词） */
-    fun onLongConfirm(activity: Activity) {
+    /** 长按确认键：直接开语音面板（一句话就执行，不用唤醒词） */
+    fun openVoice(activity: Activity) {
         if (activity.isFinishing || activity.javaClass.simpleName == "VoiceActivity") return
-        cat?.select()
         main.postDelayed({
             if (!activity.isFinishing) {
                 runCatching { VoiceActivity.open(activity) }
             }
-        }, 280)
+        }, 120)
     }
 
-    /** 给窗口装一个只拦「长按确认键」的代理，其余按键原样放行（设置键/菜单键不再抢） */
-    fun installKeyHook(activity: Activity) {
+    /** 给窗口装一个只拦「长按菜单键 / 长按确认键」的代理，其余按键原样放行 */
+    fun install(activity: Activity) {
         if (activity.javaClass.simpleName in NO_LONG_PRESS_INTERCEPT) return
         val window: Window = activity.window ?: return
         val current = window.callback ?: return
         if (current is LongPressInterceptor) return
-        window.callback = LongPressInterceptor(current) { onLongConfirm(activity) }
+        window.callback = LongPressInterceptor(current) { openVoice(activity) }
     }
-
-    private fun dp(activity: Activity, value: Int): Int =
-        (value * activity.resources.displayMetrics.density).toInt()
 
     private class LongPressInterceptor(
         private val delegate: Window.Callback,
@@ -124,7 +67,7 @@ object CatOverlay {
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode == KeyEvent.KEYCODE_MENU) {
-                // 菜单键：短按不再有功能，长按 550ms 选中小猫并唤起语音
+                // 菜单键：短按没有功能，长按 550ms 唤起语音
                 when (event.action) {
                     KeyEvent.ACTION_DOWN -> {
                         if (event.repeatCount == 0) {

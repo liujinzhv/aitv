@@ -53,8 +53,11 @@ class PinGateDialog(
             setPadding(ctx.dp(28f), ctx.dp(24f), ctx.dp(28f), ctx.dp(24f))
             background = ContextCompat.getDrawable(ctx, R.drawable.bg_panel)
         }
+        // 手机竖屏宽度只有 400dp 左右，卡片按屏幕宽度收窄，避免右侧被裁掉
+        val screenWidth = ctx.resources.displayMetrics.widthPixels
+        val cardWidth = minOf(ctx.dp(560f), screenWidth - ctx.dp(28f))
         val cardParams = FrameLayout.LayoutParams(
-            ctx.dp(560f),
+            cardWidth,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { gravity = Gravity.CENTER }
         root.addView(card, cardParams)

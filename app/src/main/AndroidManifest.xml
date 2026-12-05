@@ -43,7 +43,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:stateNotNeeded="true"
             android:theme="@style/HomeTheme">
             <intent-filter>
@@ -58,106 +58,106 @@
         <activity
             android:name=".ui.MediaActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
 
         <activity
             android:name=".ui.AllAppsActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.MusicActivity"
             android:exported="false"
             android:launchMode="singleTop"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.LiveActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.VideoActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.VideoPlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/PlayerTheme" />
 
         <activity
             android:name=".ui.GalleryActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.PhotoViewActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/BlackTheme" />
 
         <activity
             android:name=".ui.DownloadActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.BrowserActivity"
             android:exported="false"
             android:launchMode="singleTop"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.GrowthActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.QuizActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.PetHomeActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.FarmActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.GrowthStoryActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
             android:name=".ui.ParentGrowthActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/LightPageTheme" />
 
         <activity
@@ -166,7 +166,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
-            android:screenOrientation="landscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/SlideshowTheme" />
 
         <activity

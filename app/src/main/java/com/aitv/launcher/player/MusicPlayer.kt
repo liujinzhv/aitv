@@ -6,6 +6,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import com.aitv.launcher.App
 import com.aitv.launcher.Prefs
@@ -23,6 +24,10 @@ object MusicPlayer {
 
     var playlist: List<AudioTrack> = emptyList()
         private set
+
+    /** 队列里有文件已经不在时回调（音乐页挂上去弹「资源已过期」并重新扫描） */
+    @Volatile
+    var onMissingFiles: (() -> Unit)? = null
 
     var index: Int = -1
         private set
@@ -67,6 +72,14 @@ object MusicPlayer {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) = notifyChanged()
+
+            override fun onPlayerError(error: PlaybackException) {
+                // 播到一半文件被删 / 存储掉线：交给页面提示并重新扫描，不让异常继续往上抛
+                val track = currentTrack
+                if (track != null && !File(track.path).exists()) {
+                    onMissingFiles?.invoke()
+                }
+            }
         })
         player = exo
         return exo
@@ -74,11 +87,17 @@ object MusicPlayer {
 
     fun play(ctx: Context, tracks: List<AudioTrack>, startIndex: Int) {
         if (tracks.isEmpty()) return
+        // 索引里的歌可能已经被删：先剔掉不存在的文件，避免播放器报错后整页退出
+        val missing = tracks.filter { !File(it.path).isFile }
+        val playable = if (missing.isEmpty()) tracks else tracks.filter { File(it.path).isFile }
+        if (missing.isNotEmpty()) onMissingFiles?.invoke()
+        if (playable.isEmpty()) return
+        val start = playable.indexOf(tracks.getOrNull(startIndex)).let { if (it >= 0) it else 0 }
         val exo = ensure(ctx)
-        playlist = tracks
-        index = startIndex.coerceIn(0, tracks.lastIndex)
+        playlist = playable
+        index = start
 
-        val items = tracks.map { track ->
+        val items = playable.map { track ->
             MediaItem.Builder()
                 .setUri(Uri.fromFile(File(track.path)))
                 .setMediaMetadata(

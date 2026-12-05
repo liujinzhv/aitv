@@ -25,11 +25,8 @@
         <TextView
             android:id="@+id/settingsSubtitle"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="全部保存在本机，修改后立即生效；目录留空表示自动扫描所有存储卷"
-            android:textColor="@color/light_text_dim"
-            android:textSize="13sp" />
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
         <ScrollView
             android:layout_width="match_parent"

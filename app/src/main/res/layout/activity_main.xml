@@ -88,6 +88,20 @@
                     android:textSize="22sp" />
 
                 <TextView
+                    android:id="@+id/lunarText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:letterSpacing="0.03"
+                    android:shadowColor="#8A000000"
+                    android:shadowDx="0"
+                    android:shadowDy="2"
+                    android:shadowRadius="10"
+                    android:text="农历十月初四"
+                    android:textColor="@color/text_dim"
+                    android:textSize="18sp" />
+
+                <TextView
                     android:id="@+id/greetingText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

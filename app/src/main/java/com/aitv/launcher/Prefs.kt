@@ -83,6 +83,11 @@ object Prefs {
         get() = sp.getBoolean("loc_auto", true)
         set(value) = sp.edit().putBoolean("loc_auto", value).apply()
 
+    /** 手机竖屏是否跟随系统壁纸（电视端始终跟随系统壁纸，不看这个开关） */
+    var useSystemWallpaper: Boolean
+        get() = sp.getBoolean("sys_wallpaper", false)
+        set(value) = sp.edit().putBoolean("sys_wallpaper", value).apply()
+
     var locationAt: Long
         get() = sp.getLong("loc_at", 0L)
         set(value) = sp.edit().putLong("loc_at", value).apply()
@@ -221,20 +226,12 @@ object Prefs {
         get() = sp.getBoolean("wake_off_migrated", false)
         set(value) = sp.edit().putBoolean("wake_off_migrated", value).apply()
 
-    /** 唤醒词，默认「小智」；识别时连同常见同音写法一起匹配 */
-    var voiceWakeWord: String
-        get() = sp.getString("voice_wake_word", "小智") ?: "小智"
-        set(value) = sp.edit().putString("voice_wake_word", value.trim()).apply()
-
-    /** 识别方式：system 系统语音识别 / cloud 云端识别（OpenAI 兼容 /audio/transcriptions） */
-    var voiceAsrMode: String
-        get() = sp.getString("voice_asr_mode", "system") ?: "system"
-        set(value) = sp.edit().putString("voice_asr_mode", value.trim()).apply()
-
-    /** 云端识别模型名，例如 whisper-1、FunAudioLLM/SenseVoiceSmall */
-    var voiceAsrModel: String
-        get() = sp.getString("voice_asr_model", "whisper-1") ?: "whisper-1"
-        set(value) = sp.edit().putString("voice_asr_model", value.trim()).apply()
+    /**
+     * 唤醒词固定为「小智小智」，不再做成可配项。
+     * 旧版本存在 shared_prefs 里的自定义唤醒词不再读取。
+     */
+    val voiceWakeWord: String
+        get() = com.aitv.launcher.voice.VoiceCommand.WAKE_WORD
 
     /** 唤醒和执行指令时是否语音播报 */
     var voiceTtsEnabled: Boolean

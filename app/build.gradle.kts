@@ -51,11 +51,16 @@ android {
         checkReleaseBuilds = false
     }
 
-    // 离线语音模型放进 assets 时不要二次压缩，装机后拷到私有目录更快
+    // 离线语音模型只随包装机，首次启动会拷到私有目录，所以允许常规压缩以缩小安装包
     androidResources {
-        noCompress += listOf(
-            "mdl", "fst", "int", "ie", "dubm", "mat", "stats", "conf", "README"
-        )
+        noCompress += listOf("README")
+    }
+
+    // 电视和手机都只有 ARM 架构，去掉 x86 / x86_64 两份 so，安装包小一半
+    defaultConfig {
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 }
 

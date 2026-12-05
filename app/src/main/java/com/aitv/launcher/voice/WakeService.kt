@@ -77,7 +77,7 @@ class WakeService : Service() {
             notifyState("没有麦克风权限，小智听不到你说话")
             return
         }
-        val engine = AsrEngine.create(this, VoiceCommand.wakeGrammar(Prefs.voiceWakeWord))
+        val engine = AsrEngine.create(this, VoiceCommand.wakeGrammar())
         if (!engine.isAvailable()) {
             if (engine is VoskAsrEngine) {
                 // 首次装机会把离线模型拷到私有目录，拷完自动接着听
@@ -122,12 +122,12 @@ class WakeService : Service() {
                 }
             )
         ).also { it.start() }
-        notifyState("小智在听，说「${Prefs.voiceWakeWord}」唤醒")
+        notifyState("小智在听，说「${VoiceCommand.WAKE_WORD}」唤醒")
     }
 
     private fun checkWake(text: String, final: Boolean) {
         if (text.isBlank()) return
-        if (!VoiceCommand.containsWake(text, Prefs.voiceWakeWord)) return
+        if (!VoiceCommand.containsWake(text)) return
         trigger()
     }
 
@@ -228,7 +228,7 @@ class WakeService : Service() {
         }.getOrNull()
     }
 
-    private fun buildNotification(stateText: String = "说「${Prefs.voiceWakeWord}」唤醒"): Notification {
+    private fun buildNotification(stateText: String = "说「${VoiceCommand.WAKE_WORD}」唤醒"): Notification {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {

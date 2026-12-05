@@ -38,21 +38,10 @@ interface AsrEngine {
 
     companion object {
         fun create(ctx: Context, wakeGrammar: String? = null): AsrEngine {
-            val cloud = CloudAsrEngine(ctx)
             val offline = VoskAsrEngine(ctx, wakeGrammar)
-            when (Prefs.voiceAsrMode) {
-                "cloud" -> return cloud
-                "offline" -> return offline
-            }
             val system = SystemAsrEngine(ctx)
-            // 电视没有系统语音识别（这台 TCL 就没有）时，用包内离线模型兜底；
-            // 离线模型还没解压完、云端又配好了，才退到云端。
-            return when {
-                system.isAvailable() -> system
-                offline.isAvailable() -> offline
-                cloud.isAvailable() -> cloud
-                else -> offline
-            }
+            // 电视没有系统语音识别（这台 TCL 就没有）时，用包内离线模型兜底
+            return if (system.isAvailable()) system else offline
         }
     }
 }

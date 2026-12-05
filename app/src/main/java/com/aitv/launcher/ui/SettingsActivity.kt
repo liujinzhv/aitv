@@ -80,7 +80,7 @@ class SettingsActivity : BaseActivity() {
     private enum class Section(val title: String, val desc: String) {
         WEATHER("天气与定位", "自动定位或手动填城市与经纬度，桌面右上角天气跟着变"),
         AI("大模型", "OpenAI 兼容接口的地址、模型名与 API Key，Key 只显示打码结果"),
-        VOICE("小智语音", "唤醒词、识别方式与语音播报；开着常驻唤醒，说「小智」就能唤起语音"),
+        VOICE("小智语音", "常驻唤醒、语音播报与大模型理解；唤醒词固定「小智小智」"),
         MEDIA("媒体与目录", "音乐 / 视频 / 相册目录、手机上传端口与影视海报刮削"),
         LIVE("电视直播", "填 m3u / m3u8 源地址，解析后按央视、卫视、地方分组展示"),
         HOME("桌面与壁纸", "空闲相册轮播、桌面壁纸、全部应用列数与开机进入桌面"),
@@ -154,7 +154,7 @@ class SettingsActivity : BaseActivity() {
         if (granted) {
             Prefs.voiceWakeEnabled = true
             WakeService.start(this)
-            toast("小智在听了，说「${Prefs.voiceWakeWord}」唤醒")
+            toast("小智在听了，说「${com.aitv.launcher.voice.VoiceCommand.WAKE_WORD}」唤醒")
         } else {
             toast("没给麦克风权限，小智无法常驻唤醒，可以用遥控器语音键")
         }
@@ -371,7 +371,7 @@ class SettingsActivity : BaseActivity() {
         currentSection = Section.VOICE
         addRow(
             "常驻唤醒",
-            "开着时后台一直听唤醒词，听到就弹出语音面板；关掉后仍可用遥控器语音键唤起",
+            "开着时后台一直听唤醒词「小智小智」，听到就弹出语音面板；关掉后仍可用遥控器语音键唤起",
             if (Prefs.voiceWakeEnabled) "已开启" else "已关闭"
         ) {
             if (Prefs.voiceWakeEnabled) {
@@ -387,56 +387,8 @@ class SettingsActivity : BaseActivity() {
             }
             Prefs.voiceWakeEnabled = true
             WakeService.start(this)
-            toast("小智在听了，说「${Prefs.voiceWakeWord}」唤醒")
+            toast("小智在听了，说「${com.aitv.launcher.voice.VoiceCommand.WAKE_WORD}」唤醒")
             buildRows()
-        }
-        addRow(
-            "唤醒词",
-            "默认「小智」；识别时会把小志、晓智这类同音写法一起认",
-            Prefs.voiceWakeWord
-        ) {
-            edit("唤醒词", Prefs.voiceWakeWord) { value ->
-                if (value.isNotBlank()) Prefs.voiceWakeWord = value
-                if (Prefs.voiceWakeEnabled) WakeService.start(this)
-                buildRows()
-            }
-        }
-        addRow(
-            "识别方式",
-            "离线识别用包里自带的中文模型，不联网、不用 Key，电视没有系统语音识别时自动用它；" +
-                "云端识别走大模型服务的 /audio/transcriptions",
-            when (Prefs.voiceAsrMode) {
-                "cloud" -> "云端识别"
-                "offline" -> "离线识别"
-                else -> if (com.aitv.launcher.voice.SystemAsrProbe.available) "系统语音识别"
-                else "离线识别（自动）"
-            }
-        ) {
-            val labels = arrayOf("自动（推荐）", "离线识别", "云端识别")
-            val index = when (Prefs.voiceAsrMode) {
-                "offline" -> 1
-                "cloud" -> 2
-                else -> 0
-            }
-            choose("识别方式", labels, index) { which ->
-                Prefs.voiceAsrMode = when (which) {
-                    1 -> "offline"
-                    2 -> "cloud"
-                    else -> "system"
-                }
-                if (Prefs.voiceWakeEnabled) WakeService.start(this)
-                buildRows()
-            }
-        }
-        addRow(
-            "云端识别模型",
-            "走大模型服务地址和 Key，例如 whisper-1、FunAudioLLM/SenseVoiceSmall",
-            Prefs.voiceAsrModel.ifBlank { "未配置" }
-        ) {
-            edit("云端识别模型", Prefs.voiceAsrModel) { value ->
-                Prefs.voiceAsrModel = value
-                buildRows()
-            }
         }
         addRow(
             "大模型理解语音",
@@ -772,15 +724,18 @@ class SettingsActivity : BaseActivity() {
             when (wallpaperKind) {
                 WallpaperStore.Kind.IMAGE -> "图片壁纸 · 去更换"
                 WallpaperStore.Kind.VIDEO -> "视频壁纸 · 循环播放 · 去更换"
-                WallpaperStore.Kind.NONE ->
-                    if (SystemWallpaper.hasWallpaper(this)) {
-                        "${SystemWallpaper.label(this)} · 去更换"
-                    } else {
-                        "未设置 · 去选择"
-                    }
+                WallpaperStore.Kind.NONE -> {
+                    val sysActive = SystemWallpaper.hasWallpaper(this) &&
+                        (!isPhonePortrait || Prefs.useSystemWallpaper)
+                    if (sysActive) "${SystemWallpaper.label(this)} · 去更换" else "未设置 · 去选择"
+                }
             }
         ) {
-            val choices = arrayOf("选择图片壁纸（相册）", "选择视频壁纸（影视库）")
+            val choices = arrayOf(
+                "选择图片壁纸（相册）",
+                "选择视频壁纸（影视库）",
+                "使用系统壁纸（跟随电视桌面）"
+            )
             AlertDialog.Builder(this)
                 .setTitle("桌面壁纸")
                 .setItems(choices) { _, which ->
@@ -795,6 +750,15 @@ class SettingsActivity : BaseActivity() {
                                 .putExtra(VideoActivity.EXTRA_PICK_WALLPAPER, true),
                             videoWallpaperRequest
                         )
+                        2 -> {
+                            // 清掉应用内壁纸，首页重新透出系统桌面壁纸 / 动态壁纸
+                            WallpaperStore.clear(this)
+                            Prefs.useSystemWallpaper = true
+                            val opened = SystemWallpaper.openPicker(this)
+                            if (!opened) toast("这台设备没有壁纸选择器，已改为跟随系统壁纸")
+                            buildRows()
+                            focusWallpaperRow()
+                        }
                     }
                 }
                 .show()

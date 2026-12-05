@@ -92,9 +92,15 @@ class MediaActivity : BaseActivity() {
 
         val rows = listOf(binding.rowTop, binding.rowBottom)
         modules.forEachIndexed { index, module ->
-            val view = layoutInflater.inflate(R.layout.item_growth_module, rows[index / 2], false)
-            view.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
+            val view = layoutInflater.inflate(R.layout.item_growth_module, rows[0], false)
+            view.layoutParams = if (isPhonePortrait) {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ).apply { setMargins(dp(6f), dp(5f), dp(6f), dp(5f)) }
+            } else {
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
+                }
             }
             val card = ItemGrowthModuleBinding.bind(view)
             card.moduleTitle.text = module.title
@@ -107,7 +113,8 @@ class MediaActivity : BaseActivity() {
             }
             view.focusScale(1.03f, 8f)
             view.setOnClickListener { module.onClick() }
-            rows[index / 2].addView(view)
+            val targetRow = if (isPhonePortrait) rows[0] else rows[index / 2]
+            targetRow.addView(view)
         }
 
         binding.rowTop.post { binding.rowTop.getChildAt(0)?.requestFocus() }

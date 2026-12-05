@@ -32,7 +32,7 @@ class AllAppsActivity : BaseActivity() {
         lightPageChrome()
         keepScreenOn()
 
-        binding.appGrid.layoutManager = GridLayoutManager(this, Prefs.columns)
+        binding.appGrid.layoutManager = GridLayoutManager(this, if (isPhonePortrait) 4 else Prefs.columns)
         loadApps()
     }
 

@@ -166,6 +166,7 @@ class MusicActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         MusicPlayer.addListener(playerListener)
+        MusicPlayer.onMissingFiles = { onMissingMedia() }
         handler.removeCallbacks(tickRunnable)
         handler.post(tickRunnable)
         bindNow(forceLyrics = false)
@@ -174,8 +175,20 @@ class MusicActivity : BaseActivity() {
 
     override fun onPause() {
         super.onPause()
+        MusicPlayer.onMissingFiles = null
         MusicPlayer.removeListener(playerListener)
         handler.removeCallbacks(tickRunnable)
+    }
+
+    private var missingDialogShown = false
+
+    private fun onMissingMedia() {
+        if (missingDialogShown || isFinishing) return
+        missingDialogShown = true
+        MediaMissing.show(this, "音乐") {
+            missingDialogShown = false
+            if (!isFinishing) loadTracks()
+        }
     }
 
     override fun onStop() {
@@ -466,7 +479,7 @@ class MusicActivity : BaseActivity() {
             binding.nowTitle.text = "选择一首歌开始播放"
             binding.nowArtist.text = if (tracks.isEmpty()) "音乐库为空" else "共 ${tracks.size} 首 · 选中后按 OK 播放"
             binding.cover.setImageDrawable(null)
-            binding.cover.setBackgroundResource(R.drawable.bg_poster_cream)
+            binding.cover.setBackgroundColor(0x00000000)
             binding.btnPlay.setImageResource(R.drawable.ic_play)
             binding.lyricsHint.text = "选中歌曲后自动刮削歌词"
             binding.lyricsHint.visibility = View.VISIBLE

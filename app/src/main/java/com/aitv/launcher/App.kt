@@ -11,7 +11,7 @@ import com.aitv.launcher.lock.KioskController
 import com.aitv.launcher.lock.LockController
 import com.aitv.launcher.lock.LockState
 import com.aitv.launcher.media.ImageLoader
-import com.aitv.launcher.ui.CatOverlay
+import com.aitv.launcher.ui.VoiceKeyHook
 import com.aitv.launcher.ui.LockScreenActivity
 import com.aitv.launcher.util.SelectionFx
 
@@ -58,11 +58,8 @@ class App : Application() {
                 activity.window?.decorView?.post {
                     runCatching { SelectionFx.decorate(activity.window.decorView) }
                 }
-                // 浮动小猫：跟着页面走；长按菜单键直接唤起语音
-                runCatching {
-                    CatOverlay.installKeyHook(activity)
-                    CatOverlay.attach(activity)
-                }
+                // 长按菜单键 / 长按确认键直接唤起语音（浮动小猫已经去掉）
+                runCatching { VoiceKeyHook.install(activity) }
                 if (activity is LockScreenActivity) {
                     LockState.locked = true
                 } else if (LockState.locked) {
@@ -76,7 +73,6 @@ class App : Application() {
             }
 
             override fun onActivityPaused(activity: Activity) {
-                runCatching { CatOverlay.detach(activity) }
                 if (resumedActivity === activity) resumedActivity = null
                 handler.removeCallbacks(lockTick)
             }
@@ -86,7 +82,6 @@ class App : Application() {
             override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
 
             override fun onActivityDestroyed(activity: Activity) {
-                runCatching { CatOverlay.detach(activity) }
                 if (resumedActivity === activity) resumedActivity = null
             }
         })

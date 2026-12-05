@@ -9,7 +9,6 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.aitv.launcher.R
 import com.aitv.launcher.launcher.AppEntry
-import com.aitv.launcher.util.focusScale
 
 class AppAdapter(
     private val layoutRes: Int,
@@ -25,7 +24,6 @@ class AppAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val view = LayoutInflater.from(parent.context).inflate(layoutRes, parent, false)
-        view.focusScale(1.06f)
         return VH(view)
     }
 
@@ -36,6 +34,14 @@ class AppAdapter(
         holder.name?.text = item.label
         holder.icon.setImageDrawable(item.icon)
         holder.itemView.contentDescription = item.label
+        // 选中只把图标稍微放大，不给整格套框
+        holder.itemView.setOnFocusChangeListener { _, hasFocus ->
+            holder.icon.animate()
+                .scaleX(if (hasFocus) 1.14f else 1f)
+                .scaleY(if (hasFocus) 1.14f else 1f)
+                .setDuration(120)
+                .start()
+        }
         holder.itemView.setOnClickListener { onClick(item) }
         holder.itemView.setOnLongClickListener {
             onLongClick(item)

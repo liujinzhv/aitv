@@ -84,19 +84,19 @@ class GrowthActivity : BaseActivity() {
                 ContextCompat.getColor(this, R.color.growth_green_soft)
             ) { startActivity(Intent(this, PetHomeActivity::class.java)) },
             Module(
-                "知识挑战",
-                "按孩子的年级和薄弱知识点出 10 道题，答完帮他找出没掌握的地方",
-                R.drawable.ic_quiz,
-                ContextCompat.getColor(this, R.color.growth_red),
-                ContextCompat.getColor(this, R.color.growth_red_soft)
-            ) { startActivity(Intent(this, QuizActivity::class.java)) },
-            Module(
                 "开心农场",
                 "种胡萝卜或大白菜，答题帮它长大，满 100 就能收获；每天 19 点后结算健康",
                 R.drawable.ic_farm,
                 ContextCompat.getColor(this, R.color.growth_amber),
                 ContextCompat.getColor(this, R.color.growth_amber_soft)
             ) { startActivity(Intent(this, FarmActivity::class.java)) },
+            Module(
+                "知识挑战",
+                "按孩子的年级和薄弱知识点出 10 道题，答完帮他找出没掌握的地方",
+                R.drawable.ic_quiz,
+                ContextCompat.getColor(this, R.color.growth_red),
+                ContextCompat.getColor(this, R.color.growth_red_soft)
+            ) { startActivity(Intent(this, QuizActivity::class.java)) },
             Module(
                 "成长故事",
                 "把这一学期按周串起来：谁按时上学、谁按时写作业，一眼就能看到",
@@ -116,8 +116,14 @@ class GrowthActivity : BaseActivity() {
         val rows = listOf(binding.rowTop, binding.rowBottom)
         modules.forEachIndexed { index, module ->
             val view = layoutInflater.inflate(R.layout.item_growth_module, rows[0], false)
-            view.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
+            view.layoutParams = if (isPhonePortrait) {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ).apply { setMargins(dp(6f), dp(5f), dp(6f), dp(5f)) }
+            } else {
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
+                }
             }
             val card = ItemGrowthModuleBinding.bind(view)
             card.moduleTitle.text = module.title
@@ -130,7 +136,8 @@ class GrowthActivity : BaseActivity() {
             }
             view.focusScale(1.03f, 8f)
             view.setOnClickListener { module.onClick() }
-            rows[if (index < 3) 0 else 1].addView(view)
+            val targetRow = if (isPhonePortrait) rows[0] else rows[if (index < 3) 0 else 1]
+            targetRow.addView(view)
         }
 
         binding.rowTop.post { binding.rowTop.getChildAt(0)?.requestFocus() }

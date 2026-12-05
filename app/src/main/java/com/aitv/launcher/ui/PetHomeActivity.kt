@@ -29,6 +29,9 @@ import java.util.Locale
  */
 class PetHomeActivity : BaseActivity() {
 
+    /** 萌宠家园是场景动画，手机上也要横屏 */
+    override val gameLandscape: Boolean = true
+
     private lateinit var binding: ActivityPetHomeBinding
     private var selectedIndex = 0
     private var speakerIndex = 0
@@ -64,6 +67,7 @@ class PetHomeActivity : BaseActivity() {
         keepScreenOn()
 
         binding.btnEmptyAdd.setOnClickListener { finish() }
+
     }
 
     /** 场景本身没有可以聚焦的子控件，按键直接在 Activity 里处理 */

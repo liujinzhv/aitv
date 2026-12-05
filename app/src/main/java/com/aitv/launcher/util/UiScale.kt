@@ -46,4 +46,28 @@ object UiScale {
             base
         }
     }
+
+    /**
+     * 手机竖屏：密度用系统原生值，不做 1280x720 缩放；
+     * 但要强制把 Configuration.orientation 标成竖向，否则刚启动那一帧如果还是横向，
+     * 会加载到 layout/ 里的电视横版布局，转屏后不再重建就一直是横版的样子。
+     */
+    fun portrait(base: Context): Context {
+        return try {
+            val config = Configuration(base.resources.configuration)
+            if (config.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                base
+            } else {
+                config.orientation = Configuration.ORIENTATION_PORTRAIT
+                if (config.screenWidthDp > 0 && config.screenWidthDp < config.screenHeightDp) {
+                    val w = config.screenWidthDp
+                    config.screenWidthDp = config.screenHeightDp
+                    config.screenHeightDp = w
+                }
+                base.createConfigurationContext(config)
+            }
+        } catch (t: Throwable) {
+            base
+        }
+    }
 }
