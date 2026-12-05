@@ -112,6 +112,13 @@ class GrowthActivity : BaseActivity() {
                 ContextCompat.getColor(this, R.color.growth_blue_soft)
             ) { startActivity(Intent(this, GrowthStoryActivity::class.java)) },
             Module(
+                "使用记录",
+                "今天每个模块分别用了多久；开了系统使用情况权限后，还能看到其他应用的时间",
+                R.drawable.ic_usage,
+                ContextCompat.getColor(this, R.color.growth_teal),
+                ContextCompat.getColor(this, R.color.growth_teal_soft)
+            ) { startActivity(Intent(this, UsageActivity::class.java)) },
+            Module(
                 "家长设置",
                 "添加宠物、设置缺粮任务；生成二维码，在手机上批量补交最近 30 天",
                 R.drawable.ic_guardian,
@@ -143,7 +150,7 @@ class GrowthActivity : BaseActivity() {
             }
             view.focusScale(1.03f, 8f)
             view.setOnClickListener { module.onClick() }
-            val targetRow = if (isPhonePortrait) rows[0] else rows[if (index < 3) 0 else 1]
+            val targetRow = if (isPhonePortrait) rows[0] else rows[if (index < 4) 0 else 1]
             targetRow.addView(view)
         }
 

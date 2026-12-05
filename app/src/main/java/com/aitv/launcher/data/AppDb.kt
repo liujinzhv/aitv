@@ -19,7 +19,7 @@ import java.io.File
 object AppDb {
 
     const val DB_NAME = "mytv.db"
-    const val DB_VERSION = 6
+    const val DB_VERSION = 7
 
     private const val LEGACY_INDEX_DB = "mytv_index.db"
     private const val LEGACY_GROWTH_DB = "mytv_growth.db"
@@ -50,6 +50,9 @@ object AppDb {
             }
             if (oldVersion < 6) {
                 createWordTables(db)
+            }
+            if (oldVersion < 7) {
+                createUsageTables(db)
             }
         }
     }
@@ -163,6 +166,27 @@ object AppDb {
         createQuizTables(db)
         createFarmTables(db)
         createWordTables(db)
+        createUsageTables(db)
+    }
+
+    /**
+     * 使用记录：一条 = 一次"进入页面到离开页面"。
+     * day 是开始那一刻的日期（yyyy-MM-dd），跨零点的那一段算在开始那天。
+     */
+    private fun createUsageTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS usage_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                day TEXT NOT NULL,
+                module TEXT NOT NULL,
+                start_at INTEGER NOT NULL DEFAULT 0,
+                end_at INTEGER NOT NULL DEFAULT 0,
+                seconds INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_usage_day ON usage_log(day, module)")
     }
 
     /**

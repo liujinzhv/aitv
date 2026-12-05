@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import com.aitv.launcher.usage.UsageLog
 import com.aitv.launcher.util.DeviceMode
 import com.aitv.launcher.util.UiScale
 
@@ -39,5 +40,19 @@ open class BaseActivity : Activity() {
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
         super.onCreate(savedInstanceState)
+    }
+
+    /** 使用记录里显示的名字，子类要特殊叫法时覆盖 */
+    protected open val usageModule: String
+        get() = UsageLog.labelFor(javaClass)
+
+    override fun onResume() {
+        super.onResume()
+        UsageLog.begin(this, usageModule)
+    }
+
+    override fun onPause() {
+        UsageLog.end(this, usageModule)
+        super.onPause()
     }
 }

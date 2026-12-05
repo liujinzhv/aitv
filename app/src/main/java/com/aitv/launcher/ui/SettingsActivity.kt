@@ -802,21 +802,65 @@ class SettingsActivity : BaseActivity() {
         ) {
             UpdatePrompt.manualCheck(this)
         }
-        addRow("关于 智慧家庭TV", "Android 8 TV 桌面 · 本地媒体中心", "版本 ${BuildConfig.VERSION_NAME}") {
+        addRow(
+            "联系开发",
+            "使用中遇到问题、想要新功能，关注抖音账号获取更多帮助",
+            "抖音 34627425693"
+        ) {
             AlertDialog.Builder(this)
-                .setTitle("智慧家庭TV ${BuildConfig.VERSION_NAME}")
+                .setTitle("联系开发")
                 .setMessage(
-                    "桌面：大时钟 / 农历 / 定位天气 / 6 张功能卡（直播、视频、相册、音乐、应用、设置）\n" +
-                        "壁纸：跟随系统桌面壁纸或动态壁纸，也可在设置里用图片 / 视频做应用内壁纸\n" +
-                        "智慧锁屏：开关、自动锁屏时间、16 档难度、选择题 / 填空题、图片题 / 视频题、家长密码\n" +
-                        "音乐：mp3 / flac / wav 等扫描 + 自定义歌单 + 顺序 / 随机播放 + LRC 同步\n" +
-                        "影视：本地视频海报墙，点击海报直接播放\n" +
-                        "电视直播：读取配置的 m3u / m3u8，按分组展示全部频道，频道信息与台标本地缓存\n" +
-                        "相册：EXIF / 文件名 / 文件时间解析拍摄日期，按日期分组 + 手机扫码直传\n" +
-                        "全部应用：4 / 5 / 6 列网格，长按可卸载第三方应用\n" +
-                        "应用更新：从 Gitee 检查新版本并后台下载；自动安装被系统拦截时，提示从下载目录手动安装\n\n" +
-                        "存储占用：" + formatSize(cacheSize())
+                    "关注抖音账号 34627425693 获取更多帮助。\n\n" +
+                        "「维护与关于 → 关于」里有抖音二维码，扫一下就能关注。\n\n" +
+                        "遇到问题可以在评论或私信里说清楚：电视型号、当前版本 ${BuildConfig.VERSION_NAME}、" +
+                        "以及出现问题的页面和操作步骤，方便定位。"
                 )
+                .setPositiveButton("知道了", null)
+                .show()
+        }
+        addRow("关于 智慧家庭TV", "Android 8 TV 桌面 · 本地媒体中心", "版本 ${BuildConfig.VERSION_NAME}") {
+            // 关于里带一张抖音名片，扫一下就能关注开发者
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding(dp(22f), dp(14f), dp(22f), dp(6f))
+            }
+            val card = android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.douyin_card)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                contentDescription = "抖音号 34627425693"
+            }
+            column.addView(
+                card,
+                LinearLayout.LayoutParams(dp(190f), ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            val message = TextView(this).apply {
+                text =
+                    "智慧家庭TV ${BuildConfig.VERSION_NAME}\n\n" +
+                        "桌面：大时钟 / 农历 / 定位天气 / 功能卡（直播、视频、相册、音乐、成长、应用、设置）\n" +
+                        "壁纸：跟随系统桌面壁纸，也可在设置里用图片 / 视频做应用内壁纸\n" +
+                        "成长：萌宠家园、开心农场、知识挑战、单词消消乐（小学到大学四段词库 + 错词练习）、使用记录\n" +
+                        "智慧锁屏：开关、自动锁屏时间、16 档难度、选择题 / 填空题、家长密码\n" +
+                        "音乐：mp3 / flac / wav 扫描 + 自定义歌单 + 随机播放 + LRC 同步\n" +
+                        "影视：本地视频海报墙，点击海报直接播放；图片 / 视频缺失时提示重新扫描\n" +
+                        "电视直播：读取 m3u / m3u8，按分组展示全部频道，台标本地缓存\n" +
+                        "相册：拍摄日期分组 + 手机扫码直传\n" +
+                        "全部应用：4 / 5 / 6 列网格，长按可卸载第三方应用\n" +
+                        "应用更新：从 Gitee 检查新版本并后台下载\n\n" +
+                        "关注抖音账号 34627425693 获取更多帮助\n" +
+                        "存储占用：" + formatSize(cacheSize())
+                setTextColor(ContextCompat.getColor(context, R.color.light_text_dim))
+                textSize = 13f
+                setPadding(0, dp(10f), 0, 0)
+            }
+            column.addView(message)
+            val scroll = android.widget.ScrollView(this).apply {
+                addView(column)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("关于 智慧家庭TV")
+                .setView(scroll)
                 .setPositiveButton("知道了", null)
                 .show()
         }
