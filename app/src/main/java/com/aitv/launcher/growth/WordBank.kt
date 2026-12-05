@@ -15,7 +15,7 @@ import org.json.JSONObject
  */
 object WordBank {
 
-    data class Entry(val cn: String, val en: String)
+    data class Entry(val cn: String, val en: String, val ph: String = "")
 
     data class Grade(val name: String, val entries: List<Entry>)
 
@@ -87,7 +87,9 @@ object WordBank {
                 val w = words.optJSONObject(j) ?: continue
                 val cn = w.optString("cn").trim()
                 val en = w.optString("en").trim()
-                if (cn.isNotEmpty() && en.isNotEmpty()) entries.add(Entry(cn, en))
+                // 音标由上游词表的英式 / 美式音标整理而来，缺失时留空
+                val ph = w.optString("ph").trim()
+                if (cn.isNotEmpty() && en.isNotEmpty()) entries.add(Entry(cn, en, ph))
             }
             if (name.isNotEmpty() && entries.isNotEmpty()) out.add(Grade(name, entries))
         }

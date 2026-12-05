@@ -9,7 +9,9 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityWordQuizBinding
+import com.aitv.launcher.growth.WordBank
 import com.aitv.launcher.growth.WordQuizAi
+import com.aitv.launcher.growth.WordSpeaker
 import com.aitv.launcher.growth.WordStore
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.focusScale
@@ -45,6 +47,7 @@ class WordQuizActivity : BaseActivity() {
         immersive()
         lightPageChrome()
         keepScreenOn()
+        WordSpeaker.warm()
 
         petId = WordStore.currentPet()
         stage = intent.getStringExtra(EXTRA_STAGE)?.takeIf { it.isNotBlank() } ?: "小学"
@@ -199,16 +202,24 @@ class WordQuizActivity : BaseActivity() {
                 petId = petId,
                 stage = hit.stage.ifBlank { stage },
                 grade = hit.grade.ifBlank { gradeLabel },
-                entry = com.aitv.launcher.growth.WordBank.Entry(cn = hit.cn, en = hit.en),
+                entry = WordBank.Entry(cn = hit.cn, en = hit.en),
                 correct = ok
             )
         }
-        binding.quizHint.text = if (ok) "答对了：${hit?.en ?: q.en} = ${hit?.cn ?: q.cn}" else
-            "正确答案：${q.options.getOrNull(q.answer).orEmpty()}"
+        val word = hit?.en ?: q.en
+        val ph = phoneticOf(word)
+        val wordText = if (ph.isBlank()) word else "$word  $ph"
+        binding.quizHint.text = if (ok) "答对了：$wordText = ${hit?.cn ?: q.cn}" else
+            "正确答案：${q.options.getOrNull(q.answer).orEmpty()} · $wordText"
+        if (word.isNotBlank()) WordSpeaker.speak(word)
         binding.quizNext.visibility = View.VISIBLE
         binding.quizNext.text = if (index + 1 >= questions.size) "看结果" else "下一题"
         binding.quizNext.post { binding.quizNext.requestFocus() }
     }
+
+    /** 按当前学段查音标，词库没收录就返回空串 */
+    private fun phoneticOf(en: String): String =
+        WordBank.entries(this, stage, null).firstOrNull { it.en.equals(en, ignoreCase = true) }?.ph.orEmpty()
 
     private fun goNext() {
         if (!answered) return

@@ -7,6 +7,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +22,7 @@ import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityWordMatchBinding
 import com.aitv.launcher.growth.QuizStore
 import com.aitv.launcher.growth.WordBank
+import com.aitv.launcher.growth.WordSpeaker
 import com.aitv.launcher.growth.WordStore
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.focusScale
@@ -45,7 +50,9 @@ class WordMatchActivity : BaseActivity() {
     private class Card(
         val text: String,
         val pairId: Int,
-        val chinese: Boolean
+        val chinese: Boolean,
+        /** 英文卡片的音标，如 /ˈsaɪəns/；中文卡片和缺音标的词为空 */
+        val ph: String = ""
     ) {
         var matched = false
         var selected = false
@@ -79,6 +86,7 @@ class WordMatchActivity : BaseActivity() {
         immersive()
         lightPageChrome()
         keepScreenOn()
+        WordSpeaker.warm()
 
         binding.retryBtn.setOnClickListener { newRound() }
         binding.backBtn.setOnClickListener { finish() }
@@ -321,8 +329,8 @@ class WordMatchActivity : BaseActivity() {
         roundPairs = picked.size
         roundEntries.addAll(picked)
         picked.forEachIndexed { id, pair ->
-            cards.add(Card(pair.cn, id, true))
-            cards.add(Card(pair.en, id, false))
+            cards.add(Card(pair.cn, id, true, pair.ph))
+            cards.add(Card(pair.en, id, false, pair.ph))
         }
         cards.shuffle()
         startedAt = SystemClock.elapsedRealtime()
@@ -341,7 +349,7 @@ class WordMatchActivity : BaseActivity() {
                 }
                 val card = cards[index]
                 val cell = TextView(this).apply {
-                    text = card.text
+                    text = cardText(card)
                     gravity = Gravity.CENTER
                     textSize = if (card.text.length > 12) 16f else if (card.text.length > 9) 18f else 22f
                     isFocusable = true
@@ -406,11 +414,14 @@ class WordMatchActivity : BaseActivity() {
             card.selected = true
             firstPick = cards.indexOf(card)
             paint(card)
+            // 选中英文卡就念一遍，孩子边玩边听
+            if (!card.chinese) WordSpeaker.speak(card.text)
             return
         }
 
         card.selected = true
         paint(card)
+        if (!card.chinese) WordSpeaker.speak(card.text)
 
         if (first.pairId == card.pairId && first.chinese != card.chinese) {
             matchedPairs++
@@ -478,6 +489,8 @@ class WordMatchActivity : BaseActivity() {
         }
         firstPick = -1
         locked = false
+        // 配对成功再完整念一次这个单词，强化记忆
+        listOf(a, b).firstOrNull { !it.chinese }?.let { WordSpeaker.speak(it.text) }
         // 配对了，把这对词在错词本里的「答对」记上一笔
         roundEntries.getOrNull(a.pairId)?.let { entry ->
             WordStore.record(petId, selectedStage, gradeOfRound(), entry, correct = true)
@@ -502,6 +515,20 @@ class WordMatchActivity : BaseActivity() {
     }
 
     // ------------------------------------------------------------- 画卡片
+
+    /** 英文卡片分两行：单词一行、音标一行（小一号、浅灰），中文卡片原样 */
+    private fun cardText(card: Card): CharSequence {
+        if (card.chinese || card.ph.isBlank()) return card.text
+        val text = card.text + "\n" + card.ph
+        val span = SpannableString(text)
+        val start = card.text.length + 1
+        span.setSpan(RelativeSizeSpan(0.6f), start, text.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        span.setSpan(
+            ForegroundColorSpan(ContextCompat.getColor(this, R.color.light_text_dim)),
+            start, text.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        return span
+    }
 
     private fun paint(card: Card) {
         val view = card.view ?: return
