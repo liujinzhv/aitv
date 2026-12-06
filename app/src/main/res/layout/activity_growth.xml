@@ -64,5 +64,23 @@
             android:layout_weight="1"
             android:baselineAligned="false"
             android:orientation="horizontal" />
+
+        <!-- 手机竖屏：卡片多到一屏放不下，改成可上下滚的单列 -->
+        <ScrollView
+            android:id="@+id/growthScroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="18dp"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/growthPortraitList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
     </LinearLayout>
 </FrameLayout>

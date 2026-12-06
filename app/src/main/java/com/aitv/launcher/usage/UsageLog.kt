@@ -103,6 +103,7 @@ object UsageLog {
         "QuizActivity" -> "知识挑战"
         "WordMatchActivity" -> "单词消消乐"
         "WordQuizActivity" -> "错词练习"
+        "WordStudyActivity" -> "预习复习"
         "GrowthStoryActivity" -> "成长故事"
         "ParentGrowthActivity" -> "家长设置"
         "BrowserActivity" -> "网页浏览"

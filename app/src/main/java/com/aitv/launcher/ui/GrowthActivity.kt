@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import androidx.core.content.ContextCompat
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityGrowthBinding
@@ -26,6 +27,8 @@ import java.util.Locale
 class GrowthActivity : BaseActivity() {
 
     private lateinit var binding: ActivityGrowthBinding
+    private val portraitScroll: ScrollView by lazy { findViewById(R.id.growthScroll) }
+    private val portraitList: LinearLayout by lazy { findViewById(R.id.growthPortraitList) }
     private var focusSettled = false
 
     private data class Module(
@@ -67,7 +70,11 @@ class GrowthActivity : BaseActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && !focusSettled) {
             focusSettled = true
-            binding.rowTop.getChildAt(0)?.requestFocus()
+            if (isPhonePortrait) {
+                portraitList.getChildAt(0)?.requestFocus()
+            } else {
+                binding.rowTop.getChildAt(0)?.requestFocus()
+            }
         }
     }
 
@@ -105,6 +112,13 @@ class GrowthActivity : BaseActivity() {
                 ContextCompat.getColor(this, R.color.growth_teal_soft)
             ) { startActivity(Intent(this, WordMatchActivity::class.java)) },
             Module(
+                "预习复习",
+                "按教材顺序过单词：先复习本年级，再预习下一册；可下载教材例句，边看边听",
+                R.drawable.ic_study,
+                ContextCompat.getColor(this, R.color.growth_blue),
+                ContextCompat.getColor(this, R.color.growth_blue_soft)
+            ) { startActivity(Intent(this, WordStudyActivity::class.java)) },
+            Module(
                 "成长故事",
                 "把这一学期按周串起来：谁按时上学、谁按时写作业，一眼就能看到",
                 R.drawable.ic_story,
@@ -128,32 +142,54 @@ class GrowthActivity : BaseActivity() {
         )
 
         val rows = listOf(binding.rowTop, binding.rowBottom)
+
+        if (isPhonePortrait) {
+            // 手机竖屏：单列、可滚动，卡片多也不会挤成一团
+            binding.rowTop.visibility = ViewGroup.GONE
+            binding.rowBottom.visibility = ViewGroup.GONE
+            portraitScroll.visibility = ViewGroup.VISIBLE
+            portraitList.removeAllViews()
+            modules.forEach { module ->
+                val view = layoutInflater.inflate(
+                    R.layout.item_growth_module, portraitList, false
+                )
+                view.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(138f)
+                ).apply { setMargins(0, dp(4f), 0, dp(4f)) }
+                bindModule(view, module)
+                portraitList.addView(view)
+            }
+            portraitList.post {
+                portraitList.getChildAt(0)?.requestFocus()
+            }
+            return
+        }
+
         modules.forEachIndexed { index, module ->
             val view = layoutInflater.inflate(R.layout.item_growth_module, rows[0], false)
-            view.layoutParams = if (isPhonePortrait) {
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-                ).apply { setMargins(dp(6f), dp(5f), dp(6f), dp(5f)) }
-            } else {
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
-                }
+            view.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
             }
-            val card = ItemGrowthModuleBinding.bind(view)
-            card.moduleTitle.text = module.title
-            card.moduleDesc.text = module.desc
-            card.moduleIcon.setImageResource(module.icon)
-            card.moduleIcon.setColorFilter(module.color)
-            card.iconWrap.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(module.soft)
-            }
-            view.focusScale(1.03f, 8f)
-            view.setOnClickListener { module.onClick() }
-            val targetRow = if (isPhonePortrait) rows[0] else rows[if (index < 4) 0 else 1]
+            bindModule(view, module)
+            val targetRow = rows[if (index < 4) 0 else 1]
             targetRow.addView(view)
         }
 
         binding.rowTop.post { binding.rowTop.getChildAt(0)?.requestFocus() }
     }
+
+    private fun bindModule(view: android.view.View, module: Module) {
+        val card = ItemGrowthModuleBinding.bind(view)
+        card.moduleTitle.text = module.title
+        card.moduleDesc.text = module.desc
+        card.moduleIcon.setImageResource(module.icon)
+        card.moduleIcon.setColorFilter(module.color)
+        card.iconWrap.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(module.soft)
+        }
+        view.focusScale(1.03f, 8f)
+        view.setOnClickListener { module.onClick() }
+    }
 }
+
