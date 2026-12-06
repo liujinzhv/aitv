@@ -48,19 +48,11 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="领养一只小宠物，按时上学、写作业、睡觉刷牙，它会跟着孩子一起长大"
-            android:textColor="@color/light_text_faint"
-            android:textSize="13sp" />
-
         <LinearLayout
             android:id="@+id/rowTop"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="24dp"
             android:layout_weight="1"
             android:baselineAligned="false"
             android:orientation="horizontal" />
