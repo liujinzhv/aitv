@@ -113,7 +113,7 @@ class GrowthActivity : BaseActivity() {
             ) { startActivity(Intent(this, WordMatchActivity::class.java)) },
             Module(
                 "预习复习",
-                "按教材顺序过单词：先复习本年级，再预习下一册；可下载教材例句，边看边听",
+                "英语按教材顺序过单词，可下载例句边看边听；语文、数学等科目直接打开官方正版电子课本",
                 R.drawable.ic_study,
                 ContextCompat.getColor(this, R.color.growth_blue),
                 ContextCompat.getColor(this, R.color.growth_blue_soft)

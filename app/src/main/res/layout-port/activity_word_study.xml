@@ -49,6 +49,22 @@
         </LinearLayout>
 
         <HorizontalScrollView
+            android:id="@+id/studySubjectScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/studySubjectRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <HorizontalScrollView
+            android:id="@+id/studyStageScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -63,6 +79,7 @@
         </HorizontalScrollView>
 
         <HorizontalScrollView
+            android:id="@+id/studyGradeScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
@@ -200,7 +217,22 @@
                 android:text="下一词"
                 android:textColor="@color/light_text"
                 android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/studyOpenBook"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_cream"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="打开电子课本"
+                android:textColor="@color/light_text"
+                android:textSize="15sp"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
+
 

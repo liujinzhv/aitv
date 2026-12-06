@@ -1,5 +1,6 @@
 package com.aitv.launcher.ui
 
+import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -34,11 +35,13 @@ class WordStudyActivity : BaseActivity() {
 
     private lateinit var binding: ActivityWordStudyBinding
 
+    private val subjectChips = LinkedHashMap<String, TextView>()
     private val stageChips = LinkedHashMap<String, TextView>()
     private val gradeChips = LinkedHashMap<String?, TextView>()
     private val modeChips = LinkedHashMap<String, TextView>()
     private lateinit var downloadChip: TextView
 
+    private var subject = SUBJECT_EN
     private var selectedStage = WordBank.STAGE_PRIMARY
     private var selectedGrade: String? = null
     private var mode = MODE_REVIEW
@@ -64,11 +67,48 @@ class WordStudyActivity : BaseActivity() {
         binding.studyPrev.setOnClickListener { step(-1) }
         binding.studyNext.setOnClickListener { step(1) }
         binding.studySpeak.setOnClickListener { speakCurrent() }
+        binding.studyOpenBook.setOnClickListener { openOfficialBook() }
 
+        buildSubjectChips()
         buildStageChips()
         buildGradeChips()
         buildModeRow()
         rebuild()
+    }
+
+    // ------------------------------------------------------------- 科目
+
+    /** 英语以外的科目：本应用不内置教材原文，走官方免费电子课本 */
+    private fun subjectsFor(stage: String): List<String> = when (stage) {
+        WordBank.STAGE_PRIMARY -> listOf(
+            SUBJECT_EN, "语文", "数学"
+        )
+        WordBank.STAGE_JUNIOR -> listOf(
+            SUBJECT_EN, "语文", "数学", "物理", "化学", "生物", "历史", "地理", "道德与法治"
+        )
+        WordBank.STAGE_SENIOR -> listOf(
+            SUBJECT_EN, "语文", "数学", "物理", "化学", "生物", "历史", "地理"
+        )
+        else -> listOf(SUBJECT_EN)
+    }
+
+    private fun buildSubjectChips() {
+        val row = binding.studySubjectRow
+        row.removeAllViews()
+        subjectChips.clear()
+        subjectsFor(selectedStage).forEach { name ->
+            val chip = chip(name, 15f, dp(42f))
+            chip.setOnClickListener {
+                if (subject != name) {
+                    subject = name
+                    index = 0
+                    rebuild()
+                }
+            }
+            subjectChips[name] = chip
+            row.addView(chip, chipParams(42f))
+        }
+        if (subject !in subjectsFor(selectedStage)) subject = SUBJECT_EN
     }
 
     // ------------------------------------------------------------- 选择器
@@ -83,6 +123,7 @@ class WordStudyActivity : BaseActivity() {
                 if (selectedStage != stage) {
                     selectedStage = stage
                     selectedGrade = WordBank.grades(this, stage).firstOrNull()?.name
+                    buildSubjectChips()
                     buildGradeChips()
                     rebuild()
                 }
@@ -182,6 +223,7 @@ class WordStudyActivity : BaseActivity() {
             c.setTextColor(if (on) accent else if (c.hasFocus()) text else dim)
         }
 
+        subjectChips.forEach { (name, c) -> paint(c, name == subject, 21f) }
         stageChips.forEach { (stage, c) -> paint(c, stage == selectedStage, 21f) }
         gradeChips.forEach { (value, c) -> paint(c, value == selectedGrade, 19f) }
         modeChips.forEach { (value, c) -> paint(c, value == mode, 21f) }
@@ -193,11 +235,28 @@ class WordStudyActivity : BaseActivity() {
                 else -> "下载教材"
             }
         }
+
+        val english = subject == SUBJECT_EN
+        binding.studyGradeScroll.visibility = if (english) View.VISIBLE else View.GONE
+        binding.studyModeRow.visibility = if (english) View.VISIBLE else View.GONE
+        binding.studyPrev.visibility = if (english) View.VISIBLE else View.GONE
+        binding.studyNext.visibility = if (english) View.VISIBLE else View.GONE
+        binding.studySpeak.visibility = if (english) View.VISIBLE else View.GONE
+        binding.studyOpenBook.visibility = if (english) View.GONE else View.VISIBLE
     }
 
     // ------------------------------------------------------------- 词表
 
     private fun rebuild() {
+        if (subject != SUBJECT_EN) {
+            targetStage = selectedStage
+            targetGrade = selectedGrade
+            deck = emptyList()
+            index = 0
+            paintChips()
+            renderSubjectPage()
+            return
+        }
         val pair = when (mode) {
             MODE_PREVIEW -> previewTarget()
             else -> selectedStage to selectedGrade
@@ -210,6 +269,35 @@ class WordStudyActivity : BaseActivity() {
         index = 0
         paintChips()
         render()
+    }
+
+    /** 非英语科目：提示走官方免费电子课本（正版全文） */
+    private fun renderSubjectPage() {
+        binding.studyWord.text = subject
+        binding.studyPhonetic.visibility = View.GONE
+        binding.studyChinese.text = "$selectedStage · ${booksHint(selectedStage)}"
+        binding.studyExample.text =
+            "教材原文在官方免费电子课本里。点下方「打开电子课本」，按学段—学科—年级选到本册，就能逐页看整本教材。"
+        binding.studyExampleCn.text =
+            "来源：国家中小学智慧教育平台（教育部，免费正版）。需要联网打开，首次进入可能要在页面里登录。"
+        binding.studyExampleCn.visibility = View.VISIBLE
+        binding.studyProgress.text = ""
+        binding.studySubtitle.text = "官方电子课本"
+        paintChips()
+    }
+
+    private fun booksHint(stage: String): String = when (stage) {
+        WordBank.STAGE_PRIMARY -> "语文 / 数学等，人教版、部编版"
+        WordBank.STAGE_JUNIOR -> "语数理化生史地政，人教版"
+        WordBank.STAGE_SENIOR -> "语数理化生史地，人教A版等"
+        else -> "暂只提供英语"
+    }
+
+    private fun openOfficialBook() {
+        val intent = Intent(this, BrowserActivity::class.java)
+            .putExtra(BrowserActivity.EXTRA_URL, OFFICIAL_BOOK_URL)
+        runCatching { startActivity(intent) }
+            .onFailure { toast("没有可用的浏览器页面") }
     }
 
     /** 预习：本年级之后的下一册；本学段读完就去下一学段的第一册 */
@@ -297,5 +385,7 @@ class WordStudyActivity : BaseActivity() {
     companion object {
         private const val MODE_REVIEW = "复习"
         private const val MODE_PREVIEW = "预习"
+        private const val SUBJECT_EN = "英语"
+        private const val OFFICIAL_BOOK_URL = "https://basic.smartedu.cn/tchMaterial"
     }
 }
