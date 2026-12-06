@@ -19,7 +19,7 @@ import java.io.File
 object AppDb {
 
     const val DB_NAME = "mytv.db"
-    const val DB_VERSION = 7
+    const val DB_VERSION = 8
 
     private const val LEGACY_INDEX_DB = "mytv_index.db"
     private const val LEGACY_GROWTH_DB = "mytv_growth.db"
@@ -53,6 +53,9 @@ object AppDb {
             }
             if (oldVersion < 7) {
                 createUsageTables(db)
+            }
+            if (oldVersion < 8) {
+                createHomeworkTables(db)
             }
         }
     }
@@ -167,6 +170,31 @@ object AppDb {
         createFarmTables(db)
         createWordTables(db)
         createUsageTables(db)
+        createHomeworkTables(db)
+    }
+
+    /**
+     * 作业助手的错题本：一次分析出的每道未答 / 答错题记一行。
+     * 只存题干、孩子的答案、状态和错因分析，不存正确答案。
+     */
+    private fun createHomeworkTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS homework_mistake (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pet_id TEXT NOT NULL DEFAULT '',
+                subject TEXT NOT NULL DEFAULT '',
+                grade TEXT NOT NULL DEFAULT '',
+                no TEXT NOT NULL DEFAULT '',
+                question TEXT NOT NULL DEFAULT '',
+                answer TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT '',
+                analysis TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_homework_created ON homework_mistake(created_at)")
     }
 
     /**

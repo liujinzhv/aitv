@@ -160,6 +160,12 @@
             android:theme="@style/LightPageTheme" />
 
         <activity
+            android:name=".ui.HomeworkActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/LightPageTheme" />
+
+        <activity
             android:name=".ui.PetHomeActivity"
             android:exported="false"
             android:screenOrientation="unspecified"
@@ -288,6 +294,17 @@
         </provider>
     </application>
 
+
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <data android:mimeType="image/*" />
+        </intent>
+    </queries>
 </manifest>
+
 
 

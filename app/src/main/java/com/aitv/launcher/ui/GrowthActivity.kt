@@ -119,6 +119,13 @@ class GrowthActivity : BaseActivity() {
                 ContextCompat.getColor(this, R.color.growth_blue_soft)
             ) { startActivity(Intent(this, WordStudyActivity::class.java)) },
             Module(
+                "作业助手",
+                "拍作业照片，自动拼成一张交给大模型：只找没写的和写错的，记进错题本，不给答案",
+                R.drawable.ic_study,
+                ContextCompat.getColor(this, R.color.growth_red),
+                ContextCompat.getColor(this, R.color.growth_red_soft)
+            ) { startActivity(Intent(this, HomeworkActivity::class.java)) },
+            Module(
                 "成长故事",
                 "把这一学期按周串起来：谁按时上学、谁按时写作业，一眼就能看到",
                 R.drawable.ic_story,
@@ -171,7 +178,8 @@ class GrowthActivity : BaseActivity() {
                 setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
             }
             bindModule(view, module)
-            val targetRow = rows[if (index < 4) 0 else 1]
+            // 9 个模块：电视上排 5 + 4，避免 5 个挤在一行下方
+            val targetRow = rows[if (index < 5) 0 else 1]
             targetRow.addView(view)
         }
 
