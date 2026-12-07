@@ -45,6 +45,13 @@ class BootReceiver : BroadcastReceiver() {
         }
         if (action !in ACTIONS) return
 
+        // 尊重电视「开关机设置 - 开机进入」：如果用户把开机目标指定成了别的应用
+        // （例如智慧家庭），本应用就不要再把自己拉到前台，否则会把它顶掉。
+        if (!isDesignatedBootApp(app)) {
+            App.log("开机进入不是本应用，跳过拉起")
+            return
+        }
+
         val (locked, target) = decideTarget(app)
         App.log("开机广播 $action → ${target.simpleName} (locked=$locked)")
 
@@ -85,8 +92,17 @@ class BootReceiver : BroadcastReceiver() {
         scheduleAlarm(app, target, attempt = attempt + 1, afterMs = ALARM_NEXT_DELAY_MS)
     }
 
-    private fun decideTarget(context: Context): Pair<Boolean, Class<*>> {
-        // Prefs 落在 CE 存储；极端直接开机场景下读取可能失败，失败时按不锁屏处理。
+    /** 电视「开机进入」配置的目标是不是本应用（未配置时按本应用处理） */
+    private fun isDesignatedBootApp(context: Context): Boolean {
+        val cr = context.contentResolver
+        val component = runCatching {
+            android.provider.Settings.System.getString(cr, "boot_app_componentname")
+        }.getOrNull().orEmpty()
+        if (component.isBlank()) return true
+        return component.startsWith(context.packageName)
+    }
+
+    private fun decideTarget(context: Context): Pair<Boolean, Class<*>> {        // Prefs 落在 CE 存储；极端直接开机场景下读取可能失败，失败时按不锁屏处理。
         val locked = runCatching { Prefs.lockEnabled && Prefs.lockOnBoot }
             .getOrDefault(false)
         return if (locked) {
