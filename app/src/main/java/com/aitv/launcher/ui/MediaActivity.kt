@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
+import com.aitv.launcher.Prefs
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityMediaBinding
 import com.aitv.launcher.databinding.ItemGrowthModuleBinding
@@ -51,7 +53,7 @@ class MediaActivity : BaseActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && !focusSettled) {
             focusSettled = true
-            binding.rowTop.getChildAt(0)?.requestFocus()
+            (binding.rowTop.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestFocus()
         }
     }
 
@@ -90,33 +92,54 @@ class MediaActivity : BaseActivity() {
             ) { QrUploadDialog(this) {}.show() }
         )
 
-        val rows = listOf(binding.rowTop, binding.rowBottom)
-        modules.forEachIndexed { index, module ->
-            val view = layoutInflater.inflate(R.layout.item_growth_module, rows[0], false)
-            view.layoutParams = if (isPhonePortrait) {
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-                ).apply { setMargins(dp(6f), dp(5f), dp(6f), dp(5f)) }
-            } else {
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
+        // 图标网格：每行个数跟随「每行应用数」，与成长页/应用页保持一致
+        val cols = Prefs.columns
+        binding.rowBottom.visibility = ViewGroup.GONE
+        binding.rowTop.orientation = LinearLayout.VERTICAL
+        modules.chunked(cols).forEach { chunk ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+                layoutParams = if (isPhonePortrait) {
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(118f)
+                    ).apply { setMargins(0, dp(4f), 0, dp(4f)) }
+                } else {
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                    )
                 }
             }
-            val card = ItemGrowthModuleBinding.bind(view)
-            card.moduleTitle.text = module.title
-            card.moduleDesc.text = module.desc
-            card.moduleIcon.setImageResource(module.icon)
-            card.moduleIcon.setColorFilter(module.color)
-            card.iconWrap.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(module.soft)
+            // 不满一行时前后补空位，整行居中
+            val pad = cols - chunk.size
+            repeat(pad / 2) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             }
-            view.focusScale(1.03f, 8f)
-            view.setOnClickListener { module.onClick() }
-            val targetRow = if (isPhonePortrait) rows[0] else rows[index / 2]
-            targetRow.addView(view)
+            chunk.forEach { module ->
+                val view = layoutInflater.inflate(R.layout.item_growth_module, row, false)
+                view.layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+                ).apply { setMargins(dp(6f), dp(4f), dp(6f), dp(4f)) }
+                val card = ItemGrowthModuleBinding.bind(view)
+                card.moduleTitle.text = module.title
+                card.moduleIcon.setImageResource(module.icon)
+                card.moduleIcon.setColorFilter(module.color)
+                card.iconWrap.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(module.soft)
+                }
+                view.focusScale(1.08f, 10f)
+                view.setOnClickListener { module.onClick() }
+                row.addView(view)
+            }
+            repeat(pad - pad / 2) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            }
+            binding.rowTop.addView(row)
         }
 
-        binding.rowTop.post { binding.rowTop.getChildAt(0)?.requestFocus() }
+        binding.rowTop.post {
+            (binding.rowTop.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestFocus()
+        }
     }
 }
