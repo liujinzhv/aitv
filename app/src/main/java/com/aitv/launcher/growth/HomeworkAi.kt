@@ -58,7 +58,10 @@ object HomeworkAi {
             try {
                 val image = Base64.encodeToString(photo.readBytes(), Base64.NO_WRAP)
                 val userText = buildString {
-                    append("科目：").append(subject).append("；年级：").append(grade).append("。")
+                    if (subject.isNotBlank() || grade.isNotBlank()) {
+                        append("科目：").append(subject.ifBlank { "未指定" })
+                            .append("；年级：").append(grade.ifBlank { "未指定" }).append("。")
+                    }
                     append("作业照片已按题目的先后顺序从上到下拼接成一张")
                     if (pageCount > 1) append("，一共 ").append(pageCount).append(" 页，不要漏看下面的页")
                     append("。请逐题检查，把未答和答错的都找出来。")

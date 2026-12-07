@@ -40,8 +40,9 @@ class HomeworkActivity : BaseActivity() {
 
     private val subjectChips = LinkedHashMap<String, TextView>()
     private val gradeChips = LinkedHashMap<String, TextView>()
-    private var subject = "数学"
-    private var grade = "三年级"
+    // 作业助手不再让用户选科目和年级：交给模型自己按卷面判断
+    private var subject = ""
+    private var grade = ""
 
     private val photos = ArrayList<Uri>()
     private var pendingCameraUri: Uri? = null
@@ -66,8 +67,9 @@ class HomeworkActivity : BaseActivity() {
         binding.hwAnalyze.setOnClickListener { analyze() }
         binding.hwCount.setOnClickListener { toggleBook() }
 
-        buildSubjectChips()
-        buildGradeChips()
+        // 科目/年级选择器整块隐藏：拍完直接分析，识别交给模型
+        binding.hwSubjectRow.visibility = View.GONE
+        binding.hwGradeRow.visibility = View.GONE
         renderPhotos()
         refreshCount()
     }
