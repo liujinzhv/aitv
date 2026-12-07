@@ -80,6 +80,15 @@ fun Activity.toast(msg: String) {
 }
 
 fun Activity.immersive() {
+    // 手机竖屏保留系统状态栏；电视横屏继续全屏沉浸
+    if (isPhonePortraitScreen()) {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            )
+        return
+    }
     @Suppress("DEPRECATION")
     window.decorView.systemUiVisibility = (
         View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -90,6 +99,10 @@ fun Activity.immersive() {
             or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         )
 }
+
+/** 手机竖屏：显示状态栏用 */
+private fun Activity.isPhonePortraitScreen(): Boolean =
+    resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
 
 fun Activity.keepScreenOn() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -108,13 +121,18 @@ fun Activity.lightPageChrome() {
     // 不隐藏导航栏：隐藏后系统会留一条黑色手势区，浅色页面看起来像断层。
     // 保留布局延伸 + 浅色图标，让导航栏本身也显示奶白底。
     @Suppress("DEPRECATION")
-    window.decorView.systemUiVisibility = (
-        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    window.decorView.systemUiVisibility = if (isPhonePortraitScreen()) {
+        // 手机竖屏：状态栏 + 导航栏都显示，浅色图标
+        (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+    } else {
+        (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             or View.SYSTEM_UI_FLAG_FULLSCREEN
-            or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        )
+            or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+    }
 }
 
 fun formatDuration(ms: Long): String {

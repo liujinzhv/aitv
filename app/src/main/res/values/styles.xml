@@ -4,7 +4,7 @@
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">@color/accent</item>
-        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowFullscreen">false</item>
         <item name="android:windowContentTransitions">true</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:navigationBarColor">@color/bg</item>
@@ -38,7 +38,7 @@
     <style name="SlideshowTheme" parent="AppTheme">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowFullscreen">false</item>
     </style>
 
     <style name="LightDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
@@ -55,7 +55,7 @@
         <item name="android:windowBackground">@color/cream_bg</item>
         <item name="android:colorAccent">@color/light_accent</item>
         <item name="android:alertDialogTheme">@style/LightDialogTheme</item>
-        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowFullscreen">false</item>
         <item name="android:windowContentTransitions">true</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:navigationBarColor">@color/cream_bg</item>
@@ -67,13 +67,13 @@
 
     <style name="PlayerTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/black</item>
-        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowFullscreen">false</item>
         <item name="android:colorAccent">@color/accent</item>
     </style>
 
     <style name="BlackTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/black</item>
-        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowFullscreen">false</item>
         <item name="android:colorAccent">@color/accent</item>
     </style>
 
