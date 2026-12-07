@@ -11,8 +11,8 @@ android {
         applicationId = "com.aitv.launcher"
         minSdk = 26
         targetSdk = 28
-        versionCode = 27
-        versionName = "2.1.1"
+        versionCode = 28
+        versionName = "2.1.2"
     }
 
     buildTypes {
@@ -78,6 +78,7 @@ dependencies {
     // 离线中文语音识别（电视没有系统语音识别时用它，不依赖网络和 Key）
     implementation("com.alphacephei:vosk-android:0.3.47")
 }
+
 
 
 
