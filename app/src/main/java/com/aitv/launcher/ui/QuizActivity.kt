@@ -126,15 +126,15 @@ class QuizActivity : BaseActivity() {
         binding.startBtn.setOnClickListener { begin() }
 
         children.forEach { child ->
-            val chip = chipView(
-                "${child.name} · ${if (child.grade > 0) child.gradeLabel else "未设年级"}"
-            )
+            val chip = childCard(child)
             chip.isSelected = child.petId == selectedChild?.petId
             chip.setOnClickListener {
                 selectedChild = child
                 refreshChildChips()
             }
-            binding.childRow.addView(chip, chipParams())
+            binding.childRow.addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(64f)
+            ).apply { setMargins(0, 0, dp(10f), 0) })
         }
         refreshChildChips()
 
@@ -146,7 +146,9 @@ class QuizActivity : BaseActivity() {
                 subject = name
                 refreshSubjectChips()
             }
-            binding.subjectRow.addView(chip, chipParams())
+            binding.subjectRow.addView(chip, LinearLayout.LayoutParams(0, dp(54f), 1f).apply {
+                setMargins(0, 0, dp(10f), 0)
+            })
         }
         refreshSubjectChips()
 
@@ -185,8 +187,47 @@ class QuizActivity : BaseActivity() {
         background = ContextCompat.getDrawable(context, R.drawable.bg_pill_cream)
         isFocusable = true
         isClickable = true
-        setPadding(dp(20f), dp(12f), dp(20f), dp(12f))
+        setPadding(dp(22f), dp(10f), dp(22f), dp(10f))
         focusScale(1.02f, 3f)
+    }
+
+    /** 孩子卡片：圆形头像（名字首字）+ 名字 + 年级 */
+    private fun childCard(child: QuizChild): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ContextCompat.getDrawable(context, R.drawable.bg_pill_cream)
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(10f), dp(8f), dp(18f), dp(8f))
+            focusScale(1.02f, 3f)
+        }
+        val avatar = TextView(this).apply {
+            text = child.name.take(1)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(ContextCompat.getColor(context, R.color.growth_blue))
+            background = ContextCompat.getDrawable(context, R.drawable.bg_letter_badge)
+        }
+        card.addView(avatar, LinearLayout.LayoutParams(dp(40f), dp(40f)))
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10f), 0, 0, 0)
+        }
+        texts.addView(TextView(this).apply {
+            text = child.name
+            textSize = 15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(ContextCompat.getColor(context, R.color.light_text))
+        })
+        texts.addView(TextView(this).apply {
+            text = if (child.grade > 0) child.gradeLabel else "未设年级"
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.light_text_dim))
+        })
+        card.addView(texts)
+        return card
     }
 
     private fun chipParams(): LinearLayout.LayoutParams =
@@ -209,6 +250,7 @@ class QuizActivity : BaseActivity() {
         binding.startPanel.visibility = View.GONE
         binding.resultPanel.visibility = View.GONE
         binding.questionPanel.visibility = View.VISIBLE
+        binding.dotRow.visibility = View.GONE
         binding.optionList.removeAllViews()
         binding.feedback.text = ""
         binding.quizProgress.text = ""
@@ -218,7 +260,7 @@ class QuizActivity : BaseActivity() {
         handler.postDelayed(genTimeout, 30000L)
         handler.postDelayed({
             if (asking && genSeq == mySeq && !isFinishing) {
-                binding.questionText.text = "正在按 ${child.gradeLabel}$subject 出题…\n大模型正在思考，最多等 30 秒，等太久会先用离线题库。"
+                binding.questionText.text = "正在按 ${child.gradeLabel}$subject 出题…"
             }
         }, 5000L)
 
@@ -254,29 +296,74 @@ class QuizActivity : BaseActivity() {
             return
         }
         val q = questions[index]
-        binding.quizProgress.text = "第 ${index + 1}/${questions.size} 题"
-        binding.quizSubtitle.text = "${selectedChild?.gradeLabel ?: ""}$subject · 知识点：${q.kp}"
+        binding.quizProgress.text = "${index + 1} / ${questions.size}"
+        binding.quizSubtitle.text = "${selectedChild?.gradeLabel ?: ""}$subject · ${q.kp}"
         binding.questionText.text = q.q
         binding.feedback.text = ""
+        binding.feedback.visibility = View.INVISIBLE
+        binding.dotRow.visibility = View.VISIBLE
+        buildDots()
         binding.optionList.removeAllViews()
         val letters = arrayOf("A", "B", "C", "D")
         q.options.forEachIndexed { i, option ->
-            val view = TextView(this).apply {
-                text = "${letters.getOrElse(i) { "" }}. $option"
-                textSize = 20f
-                gravity = Gravity.CENTER_VERTICAL
-                setTextColor(ContextCompat.getColor(context, R.color.light_text))
-                background = ContextCompat.getDrawable(context, R.drawable.bg_pill_cream)
-                isFocusable = true
-                isClickable = true
-                setPadding(dp(26f), dp(14f), dp(22f), dp(14f))
-                focusScale(1.01f, 3f)
-                setOnClickListener { answer(i) }
+            val card = optionView(letters.getOrElse(i) { "" }, option)
+            card.setOnClickListener { answer(i) }
+            binding.optionList.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 0, 0, dp(10f)) })
+            if (i == 0) card.requestFocus()
+        }
+    }
+
+    /** 选项：白卡 + 圆形字母徽章 + 文字 */
+    private fun optionView(letter: String, text: String): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ContextCompat.getDrawable(context, R.drawable.bg_option_card)
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(14f), dp(12f), dp(18f), dp(12f))
+            focusScale(1.01f, 3f)
+        }
+        val badge = TextView(this).apply {
+            this.text = letter
+            textSize = 15f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(ContextCompat.getColor(context, R.color.growth_blue))
+            background = ContextCompat.getDrawable(context, R.drawable.bg_letter_badge)
+        }
+        card.addView(badge, LinearLayout.LayoutParams(dp(34f), dp(34f)))
+        val label = TextView(this).apply {
+            this.text = text
+            textSize = 18f
+            setTextColor(ContextCompat.getColor(context, R.color.light_text))
+            setPadding(dp(14f), 0, 0, 0)
+        }
+        card.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        return card
+    }
+
+    /** 答题进度：一排小圆点，已答的填深，当前题是主色 */
+    private fun buildDots() {
+        binding.dotRow.removeAllViews()
+        for (i in questions.indices) {
+            val dot = View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(
+                        when {
+                            i < index -> ContextCompat.getColor(context, R.color.growth_blue_soft)
+                            i == index -> ContextCompat.getColor(context, R.color.growth_blue)
+                            else -> ContextCompat.getColor(context, R.color.cream_stroke)
+                        }
+                    )
+                }
             }
-            binding.optionList.addView(view, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(62f)
-            ).apply { setMargins(0, dp(4f), 0, dp(4f)) })
-            if (i == 0) view.requestFocus()
+            binding.dotRow.addView(dot, LinearLayout.LayoutParams(0, dp(6f), 1f).apply {
+                setMargins(0, 0, if (i < questions.size - 1) dp(4f) else 0, 0)
+            })
         }
     }
 
@@ -298,6 +385,9 @@ class QuizActivity : BaseActivity() {
             binding.optionList.getChildAt(i).setOnClickListener(null)
             binding.optionList.getChildAt(i).isClickable = false
         }
+        // 选项染色：正确项绿、选错项红
+        tintOptionAt(q.answer, R.color.growth_green_soft, R.color.growth_green)
+        if (!correct) tintOptionAt(selected, R.color.growth_red_soft, R.color.growth_red)
         val letters = arrayOf("A", "B", "C", "D")
         binding.feedback.text = if (correct) {
             "答对了"
@@ -307,8 +397,20 @@ class QuizActivity : BaseActivity() {
         binding.feedback.setTextColor(
             ContextCompat.getColor(this, if (correct) R.color.growth_green else R.color.growth_red)
         )
+        binding.feedback.visibility = View.VISIBLE
         index++
+        buildDots()
         handler.postDelayed({ if (!isFinishing) showQuestion() }, 900L)
+    }
+
+    private fun tintOptionAt(i: Int, fill: Int, stroke: Int) {
+        val v = binding.optionList.getChildAt(i)
+        val d = GradientDrawable().apply {
+            cornerRadius = dp(16f).toFloat()
+            setColor(ContextCompat.getColor(this@QuizActivity, fill))
+            setStroke(dp(2f), ContextCompat.getColor(this@QuizActivity, stroke))
+        }
+        v.background = d
     }
 
     // ------------------------------------------------------------- 结果
@@ -318,9 +420,10 @@ class QuizActivity : BaseActivity() {
         binding.questionPanel.visibility = View.GONE
         binding.resultPanel.visibility = View.VISIBLE
         binding.quizProgress.text = ""
+        binding.dotRow.visibility = View.GONE
         val total = questions.size
         binding.quizSubtitle.text = "${child.gradeLabel}$subject"
-        binding.resultScore.text = "答对 $correctCount / $total"
+        binding.resultScore.text = "$correctCount / $total"
         binding.resultDetail.text = buildString {
             append("本次知识点：${questions.map { it.kp }.distinct().take(5).joinToString("、")}\n")
             if (wrongList.isEmpty()) {
