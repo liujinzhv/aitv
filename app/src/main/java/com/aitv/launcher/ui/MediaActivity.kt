@@ -44,8 +44,8 @@ class MediaActivity : BaseActivity() {
         lightPageChrome()
         keepScreenOn()
 
-        binding.mediaClock.text = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date())
-        // 不要提示类信息：顶部说明文字隐藏
+        // 顶部不带时间，也不要提示类信息
+        binding.mediaClock.visibility = View.GONE
         binding.mediaSubtitle.visibility = View.GONE
         buildModules()
     }

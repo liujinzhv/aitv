@@ -53,6 +53,7 @@ class GrowthActivity : BaseActivity() {
 
         val date = SimpleDateFormat("M月d日 EEEE", Locale.CHINA).format(Date())
         binding.growthDate.text = date
+        binding.growthDate.visibility = ViewGroup.GONE
         // 不要提示信息：顶部的小字提醒直接隐藏
         binding.growthSubtitle.visibility = ViewGroup.GONE
         buildModules()
