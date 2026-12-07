@@ -40,6 +40,7 @@ class WordStudyActivity : BaseActivity() {
     private val gradeChips = LinkedHashMap<String?, TextView>()
     private val modeChips = LinkedHashMap<String, TextView>()
     private lateinit var downloadChip: TextView
+    private lateinit var scopeChip: TextView
 
     private var subject = SUBJECT_EN
     private var selectedStage = WordBank.STAGE_PRIMARY
@@ -69,11 +70,34 @@ class WordStudyActivity : BaseActivity() {
         binding.studySpeak.setOnClickListener { speakCurrent() }
         binding.studyOpenBook.setOnClickListener { openOfficialBook() }
 
-        buildSubjectChips()
-        buildStageChips()
-        buildGradeChips()
         buildModeRow()
-        rebuild()
+        binding.studySubjectScroll.visibility = View.GONE
+        binding.studyStageScroll.visibility = View.GONE
+        binding.studyGradeScroll.visibility = View.GONE
+        showScopeDialog(first = true)
+    }
+
+    /** 进来先弹选择框：学段 → 科目 → 年级，选完才开始预习复习 */
+    private fun showScopeDialog(first: Boolean) {
+        StudyScopeDialog(
+            this,
+            "选择预习复习范围",
+            WordBank.STAGES,
+            { stage -> subjectsFor(stage) },
+            { stage -> WordBank.grades(this, stage).map { it.name } },
+            selectedStage,
+            subject,
+            selectedGrade,
+            showAllGrade = true,
+            onConfirm = { stage, subj, grade ->
+                selectedStage = stage
+                subject = subj ?: SUBJECT_EN
+                selectedGrade = grade
+                index = 0
+                rebuild()
+            },
+            onCancel = { if (first) finish() }
+        ).show()
     }
 
     // ------------------------------------------------------------- 科目
@@ -157,6 +181,11 @@ class WordStudyActivity : BaseActivity() {
         val row = binding.studyModeRow
         row.removeAllViews()
         modeChips.clear()
+
+        scopeChip = chip("", 15f, dp(42f))
+        scopeChip.setOnClickListener { showScopeDialog(first = false) }
+        row.addView(scopeChip, chipParams(42f))
+
         listOf(MODE_REVIEW to "复习", MODE_PREVIEW to "预习").forEach { (value, label) ->
             val chip = chip(label, 15f, dp(42f))
             chip.setOnClickListener {
@@ -227,6 +256,15 @@ class WordStudyActivity : BaseActivity() {
         stageChips.forEach { (stage, c) -> paint(c, stage == selectedStage, 21f) }
         gradeChips.forEach { (value, c) -> paint(c, value == selectedGrade, 19f) }
         modeChips.forEach { (value, c) -> paint(c, value == mode, 21f) }
+        if (::scopeChip.isInitialized) {
+            paint(scopeChip, false, 21f)
+            scopeChip.text = buildString {
+                append(selectedStage)
+                if (subject != SUBJECT_EN) append(" · ").append(subject)
+                append(" · ").append(selectedGrade ?: "全部")
+                append("  ▾")
+            }
+        }
         if (::downloadChip.isInitialized) {
             paint(downloadChip, false, 21f)
             downloadChip.text = when {
@@ -237,8 +275,10 @@ class WordStudyActivity : BaseActivity() {
         }
 
         val english = subject == SUBJECT_EN
-        binding.studyGradeScroll.visibility = if (english) View.VISIBLE else View.GONE
-        binding.studyModeRow.visibility = if (english) View.VISIBLE else View.GONE
+        binding.studyGradeScroll.visibility = View.GONE
+        binding.studyModeRow.visibility = View.VISIBLE
+        modeChips.values.forEach { it.visibility = if (english) View.VISIBLE else View.GONE }
+        if (::downloadChip.isInitialized) downloadChip.visibility = if (english) View.VISIBLE else View.GONE
         binding.studyPrev.visibility = if (english) View.VISIBLE else View.GONE
         binding.studyNext.visibility = if (english) View.VISIBLE else View.GONE
         binding.studySpeak.visibility = if (english) View.VISIBLE else View.GONE

@@ -66,6 +66,7 @@ class WordMatchActivity : BaseActivity() {
     private val stageChips = LinkedHashMap<String, TextView>()
     private val gradeChips = LinkedHashMap<String?, TextView>()
     private lateinit var mistakesChip: TextView
+    private lateinit var scopeChip: TextView
 
     private var petId: String? = null
     private var selectedStage: String = WordBank.STAGE_PRIMARY
@@ -98,10 +99,31 @@ class WordMatchActivity : BaseActivity() {
         selectedStage = WordBank.stageOfGrade(childGradeLabel) ?: WordBank.STAGE_PRIMARY
         selectedGrade = defaultGradeOf(selectedStage)
 
-        buildStageChips()
-        buildGradeChips()
-        paintChips()
-        newRound()
+        buildTopBar()
+        binding.gradeRow.visibility = View.GONE
+        showScopeDialog(first = true)
+    }
+
+    /** 进来先弹选择框：学段 → 年级，选完才发牌。 */
+    private fun showScopeDialog(first: Boolean) {
+        StudyScopeDialog(
+            this,
+            "选择题库范围",
+            WordBank.STAGES,
+            null,
+            { stage -> WordBank.grades(this, stage).map { it.name } },
+            selectedStage,
+            null,
+            selectedGrade,
+            showAllGrade = true,
+            onConfirm = { stage, _, grade ->
+                selectedStage = stage
+                selectedGrade = grade
+                paintChips()
+                newRound()
+            },
+            onCancel = { if (first) finish() }
+        ).show()
     }
 
     override fun onResume() {
@@ -120,38 +142,27 @@ class WordMatchActivity : BaseActivity() {
         }
     }
 
-    private fun buildStageChips() {
+    /** 顶部一条：左端「学段 · 年级 ▾」打开选择框，右端错词本 */
+    private fun buildTopBar() {
         val row = binding.stageRow
         row.removeAllViews()
         stageChips.clear()
 
-        WordBank.STAGES.forEach { stage ->
-            val chip = TextView(this).apply {
-                text = stage
-                gravity = Gravity.CENTER
-                textSize = 15f
-                isFocusable = true
-                isClickable = true
-                defaultFocusHighlightEnabled = false
-                setPadding(dp(18f), 0, dp(18f), 0)
-                focusScale(1.06f, 4f)
-                setOnFocusChangeListener { _, _ -> paintChips() }
-                setOnClickListener {
-                    if (selectedStage != stage) {
-                        selectedStage = stage
-                        selectedGrade = defaultGradeOf(stage)
-                        buildGradeChips()
-                        paintChips()
-                        newRound()
-                    }
-                }
-            }
-            chip.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(42f)
-            ).apply { setMargins(0, 0, dp(10f), 0) }
-            stageChips[stage] = chip
-            row.addView(chip)
+        scopeChip = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.CENTER
+            isFocusable = true
+            isClickable = true
+            defaultFocusHighlightEnabled = false
+            setPadding(dp(18f), 0, dp(18f), 0)
+            focusScale(1.06f, 4f)
+            setOnFocusChangeListener { _, _ -> paintChips() }
+            setOnClickListener { showScopeDialog(first = false) }
         }
+        scopeChip.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(42f)
+        )
+        row.addView(scopeChip)
 
         // 右端：错词本入口
         row.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -171,6 +182,7 @@ class WordMatchActivity : BaseActivity() {
         )
         row.addView(mistakesChip)
         paintMistakesChip()
+        paintChips()
     }
 
     private fun buildGradeChips() {
@@ -262,6 +274,15 @@ class WordMatchActivity : BaseActivity() {
             chip.setTextColor(if (on) accent else if (chip.hasFocus()) text else dim)
         }
         if (::mistakesChip.isInitialized) paintMistakesChip()
+        if (::scopeChip.isInitialized) {
+            scopeChip.text = "${selectedStage} · ${selectedGrade ?: "全部"}  ▾"
+            scopeChip.background = GradientDrawable().apply {
+                cornerRadius = dp(21f).toFloat()
+                setColor(panel)
+                setStroke(dp(2f), if (scopeChip.hasFocus()) accent else stroke)
+            }
+            scopeChip.setTextColor(if (scopeChip.hasFocus()) accent else text)
+        }
     }
 
     private fun paintMistakesChip() {
