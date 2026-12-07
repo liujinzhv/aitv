@@ -33,7 +33,7 @@ import com.aitv.launcher.util.SystemWallpaper
 import com.aitv.launcher.util.WallpaperStore
 import com.aitv.launcher.util.dp
 import com.aitv.launcher.util.featureCardBackground
-import com.aitv.launcher.util.focusScale
+import com.aitv.launcher.util.iconFocus
 import com.aitv.launcher.util.immersive
 import com.aitv.launcher.util.keepScreenOn
 import com.aitv.launcher.util.toast
@@ -501,7 +501,7 @@ class MainActivity : BaseActivity() {
 
         view.background = featureCardBackground(this, item.color1, item.color2, lightHome)
         view.tag = intArrayOf(item.color1, item.color2)
-        view.focusScale(1.06f)
+        view.iconFocus(card.cardIcon, scale = 1.12f)
         view.setOnClickListener { item.onClick() }
 
         parent.addView(view)

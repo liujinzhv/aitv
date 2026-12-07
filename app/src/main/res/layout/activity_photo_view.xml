@@ -32,7 +32,8 @@
         android:layout_marginEnd="28dp"
         android:gravity="end"
         android:maxLines="2"
-        android:text="返回退出 · OK 放大 · 方向键平移\n长按 OK 或菜单键设为桌面背景"
+        android:text=""
+            android:visibility="gone"
         android:textColor="@color/text_faint"
         android:textSize="12sp" />
 </FrameLayout>

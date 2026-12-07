@@ -57,10 +57,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="点一下播放 · 长按收藏 · 收藏频道自动置顶"
+            android:text=""
+            android:visibility="gone"
             android:textColor="@color/light_text_faint"
-            android:textSize="13sp"
-            android:visibility="gone" />
+            android:textSize="13sp" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/channelGrid"

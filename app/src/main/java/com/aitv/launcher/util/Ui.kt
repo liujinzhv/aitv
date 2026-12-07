@@ -20,6 +20,11 @@ fun View.focusScale(scale: Float = 1.05f, elevationDp: Float = 10f) {
     SelectionFx.applyFocus(this, scale, elevationDp)
 }
 
+/** 应用页同款：整格不描框，只把图标放大，选中框不会被行高裁掉 */
+fun View.iconFocus(vararg icons: View, scale: Float = 1.14f, onFocus: ((Boolean) -> Unit)? = null) {
+    SelectionFx.iconFocus(this, *icons, scale = scale, onFocus = onFocus)
+}
+
 /** 透明玻璃卡片背景，透出桌面壁纸，带焦点描边（描边画最上层，避免被渐变色盖住） */
 fun featureCardBackground(
     context: Context,

@@ -13,7 +13,7 @@ import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityMediaBinding
 import com.aitv.launcher.databinding.ItemGrowthModuleBinding
 import com.aitv.launcher.util.dp
-import com.aitv.launcher.util.focusScale
+import com.aitv.launcher.util.iconFocus
 import com.aitv.launcher.util.immersive
 import com.aitv.launcher.util.keepScreenOn
 import com.aitv.launcher.util.lightPageChrome
@@ -54,7 +54,12 @@ class MediaActivity : BaseActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && !focusSettled) {
             focusSettled = true
-            (binding.rowTop.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestFocus()
+            // 等布局完成再聚焦，否则 requestFocus 静默失败、页面没有选中态
+            binding.root.postDelayed({
+                val target = (binding.rowTop.getChildAt(0) as? ViewGroup)?.getChildAt(0)
+                val ok = target?.requestFocus() == true
+                if (!ok) target?.post { target.requestFocus() }
+            }, 150)
         }
     }
 
@@ -101,6 +106,8 @@ class MediaActivity : BaseActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 isBaselineAligned = false
+                clipChildren = false
+                clipToPadding = false
                 layoutParams = if (isPhonePortrait) {
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(118f)
@@ -125,11 +132,20 @@ class MediaActivity : BaseActivity() {
                 card.moduleTitle.text = module.title
                 card.moduleIcon.setImageResource(module.icon)
                 card.moduleIcon.setColorFilter(module.color)
-                card.iconWrap.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(module.soft)
+                val oval = { c: Int ->
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(c)
+                    }
                 }
-                view.focusScale(1.08f, 10f)
+                card.iconWrap.background = oval(module.soft)
+                // 应用页同款：整格不描框，只放大图标 + 底色加深，边框不会被裁
+                view.iconFocus(card.iconWrap, scale = 1.2f) { on ->
+                    val c = if (on) {
+                        androidx.core.graphics.ColorUtils.blendARGB(module.soft, module.color, 0.30f)
+                    } else module.soft
+                    card.iconWrap.background = oval(c)
+                }
                 view.setOnClickListener { module.onClick() }
                 row.addView(view)
             }

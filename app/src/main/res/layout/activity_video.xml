@@ -57,7 +57,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="只显示本地视频 · 按 OK 播放 · 长按 OK 删除"
+            android:text=""
+            android:visibility="gone"
             android:textColor="@color/light_text_faint"
             android:textSize="13sp" />
 

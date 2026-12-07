@@ -70,7 +70,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:gravity="center"
-            android:text="方向键选择 · OK 进入 · 返回键回到桌面"
+            android:text=""
+            android:visibility="gone"
             android:textColor="@color/light_text_faint"
             android:textSize="12sp" />
     </LinearLayout>

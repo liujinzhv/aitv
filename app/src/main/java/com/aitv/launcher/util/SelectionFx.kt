@@ -37,6 +37,21 @@ object SelectionFx {
 
     private val decorated = WeakHashMap<View, Boolean>()
     private val focusAnims = WeakHashMap<View, ValueAnimator>()
+    /** 用「图标放大」式选中的格子：不加整格描边、不放大整格（避免被行高裁掉） */
+    private val iconFocusViews = WeakHashMap<View, Boolean>()
+
+    /** 应用页那种选中效果：整格不描框，只把图标放大一点 */
+    fun iconFocus(view: View, vararg icons: View, scale: Float = 1.14f, onFocus: ((Boolean) -> Unit)? = null) {
+        iconFocusViews[view] = true
+        view.setOnFocusChangeListener { v, hasFocus ->
+            val s = if (hasFocus) scale else 1f
+            icons.forEach {
+                it.animate().scaleX(s).scaleY(s).setDuration(120).start()
+            }
+            setGlow(v, hasFocus)
+            onFocus?.invoke(hasFocus)
+        }
+    }
 
     fun applyFocus(view: View, scale: Float = 1.03f, elevationDp: Float = 6f) {
         if (decorated.containsKey(view)) return
@@ -95,6 +110,7 @@ object SelectionFx {
             return
         }
         if (!view.isClickable && !view.isFocusable) return
+        if (iconFocusViews.containsKey(view)) return
         if (skip(view)) return
         if (view is SeekBar) {
             // 进度条只描边，不放大
