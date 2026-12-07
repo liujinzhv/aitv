@@ -50,6 +50,7 @@ class AllAppsActivity : BaseActivity() {
         if (loading) return
         loading = true
         binding.countText.text = "加载中…"
+        binding.countText.visibility = View.GONE
         Async.io {
             val apps = AppRepo.load(this)
             runOnUiThread {

@@ -45,7 +45,8 @@ class MediaActivity : BaseActivity() {
         keepScreenOn()
 
         binding.mediaClock.text = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date())
-        binding.mediaSubtitle.text = "看视频、翻相册、听音乐，手机扫码就能把照片传进来"
+        // 不要提示类信息：顶部说明文字隐藏
+        binding.mediaSubtitle.visibility = View.GONE
         buildModules()
     }
 

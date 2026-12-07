@@ -46,7 +46,8 @@
                 android:layout_height="wrap_content"
                 android:text="长按 OK / 菜单键卸载应用 · 返回键回桌面"
                 android:textColor="@color/light_text_faint"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView

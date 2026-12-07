@@ -187,13 +187,13 @@ class SettingsActivity : BaseActivity() {
         val section = activeSection
         if (section == null) {
             binding.settingsTitle.text = "设置"
-            binding.settingsSubtitle.text = "全部保存在本机，修改后立即生效；先选一个分组，再进去改具体项"
+            binding.settingsSubtitle.visibility = ViewGroup.GONE
             buildSectionCards()
             binding.settingRows.post { focusChild(focusIndex) }
             return
         }
         binding.settingsTitle.text = section.title
-        binding.settingsSubtitle.text = section.desc + "　·　返回键回到分组"
+        binding.settingsSubtitle.visibility = ViewGroup.GONE
         buildAllRows()
         binding.settingRows.post { focusChild(focusIndex) }
     }

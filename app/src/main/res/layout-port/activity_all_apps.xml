@@ -46,7 +46,8 @@
                 android:layout_height="wrap_content"
                 android:text="长按应用可以卸载"
                 android:textColor="@color/light_text_faint"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
