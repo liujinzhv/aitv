@@ -10,8 +10,8 @@
 
     <FrameLayout
         android:id="@+id/iconWrap"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
         android:background="@drawable/bg_icon_soft">
 
         <ImageView
@@ -33,7 +33,7 @@
         android:maxLines="1"
         android:text="萌宠家园"
         android:textColor="@color/light_text"
-        android:textSize="15sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
     <TextView

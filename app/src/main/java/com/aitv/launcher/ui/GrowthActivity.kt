@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.core.content.ContextCompat
+import com.aitv.launcher.Prefs
 import com.aitv.launcher.R
 import com.aitv.launcher.databinding.ActivityGrowthBinding
 import com.aitv.launcher.databinding.ItemGrowthModuleBinding
@@ -30,6 +32,7 @@ class GrowthActivity : BaseActivity() {
     private val portraitScroll: ScrollView by lazy { findViewById(R.id.growthScroll) }
     private val portraitList: LinearLayout by lazy { findViewById(R.id.growthPortraitList) }
     private var focusSettled = false
+    private var laidOutColumns = -1
 
     private data class Module(
         val title: String,
@@ -60,6 +63,8 @@ class GrowthActivity : BaseActivity() {
         focusSettled = false
         // 每次进成长页，把农场欠着的日子按 19 点规则补结算
         runCatching { FarmStore.settleAll() }
+        // 设置里改了「每行应用数」后回来，网格要重排
+        if (!isPhonePortrait && laidOutColumns != Prefs.columns) buildModules()
         val pets = GrowthStore.pets()
         binding.growthSubtitle.text = if (pets.isEmpty()) {
             "还没有宠物，先去家长设置里领养一只吧"
@@ -73,14 +78,15 @@ class GrowthActivity : BaseActivity() {
         if (hasFocus && !focusSettled) {
             focusSettled = true
             if (isPhonePortrait) {
-                portraitList.getChildAt(0)?.requestFocus()
+                (portraitList.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestFocus()
             } else {
-                binding.rowTop.getChildAt(0)?.requestFocus()
+                (binding.rowTop.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestFocus()
             }
         }
     }
 
     private fun buildModules() {
+        laidOutColumns = Prefs.columns
         binding.rowTop.removeAllViews()
         binding.rowBottom.removeAllViews()
 
@@ -150,15 +156,15 @@ class GrowthActivity : BaseActivity() {
             ) { startActivity(Intent(this, ParentGrowthActivity::class.java)) }
         )
 
-        val rows = listOf(binding.rowTop, binding.rowBottom)
+        val cols = Prefs.columns  // 每行个数统一跟随设置里的「每行应用数」
 
         if (isPhonePortrait) {
-            // 手机竖屏：图标在上的网格，一行 3 个，可上下滚
+            // 手机竖屏：图标在上的网格，每行个数跟随设置里的「每行应用数」
             binding.rowTop.visibility = ViewGroup.GONE
             binding.rowBottom.visibility = ViewGroup.GONE
             portraitScroll.visibility = ViewGroup.VISIBLE
             portraitList.removeAllViews()
-            modules.chunked(3).forEach { chunk ->
+            modules.chunked(cols).forEach { chunk ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     layoutParams = LinearLayout.LayoutParams(
@@ -173,26 +179,46 @@ class GrowthActivity : BaseActivity() {
                     bindModule(view, module)
                     row.addView(view)
                 }
+                // 不满一行时补空位，保证图标列对齐
+                repeat(cols - chunk.size) {
+                    row.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+                }
                 portraitList.addView(row)
             }
             portraitList.post {
-                portraitList.getChildAt(0)?.requestFocus()
+                (portraitList.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestFocus()
             }
             return
         }
 
-        modules.forEachIndexed { index, module ->
-            val view = layoutInflater.inflate(R.layout.item_growth_module, rows[0], false)
-            view.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                setMargins(dp(10f), dp(10f), dp(10f), dp(10f))
+        // 电视横屏：每行个数同样跟随设置，行数按模块数自适应、平分高度
+        binding.rowBottom.visibility = ViewGroup.GONE
+        binding.rowTop.orientation = LinearLayout.VERTICAL
+        modules.chunked(cols).forEach { chunk ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                )
             }
-            bindModule(view, module)
-            // 9 个模块：电视上排 5 + 4，避免 5 个挤在一行下方
-            val targetRow = rows[if (index < 5) 0 else 1]
-            targetRow.addView(view)
+            chunk.forEach { module ->
+                val view = layoutInflater.inflate(R.layout.item_growth_module, row, false)
+                view.layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+                ).apply { setMargins(dp(8f), dp(6f), dp(8f), dp(6f)) }
+                bindModule(view, module)
+                row.addView(view)
+            }
+            repeat(cols - chunk.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            }
+            binding.rowTop.addView(row)
         }
 
-        binding.rowTop.post { binding.rowTop.getChildAt(0)?.requestFocus() }
+        binding.rowTop.post {
+            (binding.rowTop.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestFocus()
+        }
     }
 
     private fun bindModule(view: android.view.View, module: Module) {
