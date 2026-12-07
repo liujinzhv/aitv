@@ -107,19 +107,19 @@ class GrowthActivity : BaseActivity() {
                 ContextCompat.getColor(this, R.color.growth_amber_soft)
             ) { startActivity(Intent(this, FarmActivity::class.java)) },
             Module(
-                "知识挑战",
-                "按孩子的年级和薄弱知识点出 10 道题，答完帮他找出没掌握的地方",
-                R.drawable.ic_quiz,
-                ContextCompat.getColor(this, R.color.growth_red),
-                ContextCompat.getColor(this, R.color.growth_red_soft)
-            ) { startActivity(Intent(this, QuizActivity::class.java)) },
-            Module(
                 "单词消消乐",
                 "小学到大学四段词库，按年级选；配错的词记进错词本，大模型照错词出题",
                 R.drawable.ic_word,
                 ContextCompat.getColor(this, R.color.growth_teal),
                 ContextCompat.getColor(this, R.color.growth_teal_soft)
             ) { startActivity(Intent(this, WordMatchActivity::class.java)) },
+            Module(
+                "知识挑战",
+                "按孩子的年级和薄弱知识点出 10 道题，答完帮他找出没掌握的地方",
+                R.drawable.ic_quiz,
+                ContextCompat.getColor(this, R.color.growth_red),
+                ContextCompat.getColor(this, R.color.growth_red_soft)
+            ) { startActivity(Intent(this, QuizActivity::class.java)) },
             Module(
                 "预习复习",
                 "英语按教材顺序过单词，可下载例句边看边听；语文、数学等科目直接打开官方正版电子课本",
