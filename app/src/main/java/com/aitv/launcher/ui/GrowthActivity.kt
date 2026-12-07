@@ -50,6 +50,8 @@ class GrowthActivity : BaseActivity() {
 
         val date = SimpleDateFormat("M月d日 EEEE", Locale.CHINA).format(Date())
         binding.growthDate.text = date
+        // 不要提示信息：顶部的小字提醒直接隐藏
+        binding.growthSubtitle.visibility = ViewGroup.GONE
         buildModules()
     }
 
@@ -151,20 +153,27 @@ class GrowthActivity : BaseActivity() {
         val rows = listOf(binding.rowTop, binding.rowBottom)
 
         if (isPhonePortrait) {
-            // 手机竖屏：单列、可滚动，卡片多也不会挤成一团
+            // 手机竖屏：图标在上的网格，一行 3 个，可上下滚
             binding.rowTop.visibility = ViewGroup.GONE
             binding.rowBottom.visibility = ViewGroup.GONE
             portraitScroll.visibility = ViewGroup.VISIBLE
             portraitList.removeAllViews()
-            modules.forEach { module ->
-                val view = layoutInflater.inflate(
-                    R.layout.item_growth_module, portraitList, false
-                )
-                view.layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(138f)
-                ).apply { setMargins(0, dp(4f), 0, dp(4f)) }
-                bindModule(view, module)
-                portraitList.addView(view)
+            modules.chunked(3).forEach { chunk ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(124f)
+                    ).apply { setMargins(0, dp(4f), 0, dp(4f)) }
+                }
+                chunk.forEach { module ->
+                    val view = layoutInflater.inflate(R.layout.item_growth_module, row, false)
+                    view.layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+                    )
+                    bindModule(view, module)
+                    row.addView(view)
+                }
+                portraitList.addView(row)
             }
             portraitList.post {
                 portraitList.getChildAt(0)?.requestFocus()
@@ -189,14 +198,13 @@ class GrowthActivity : BaseActivity() {
     private fun bindModule(view: android.view.View, module: Module) {
         val card = ItemGrowthModuleBinding.bind(view)
         card.moduleTitle.text = module.title
-        card.moduleDesc.text = module.desc
         card.moduleIcon.setImageResource(module.icon)
         card.moduleIcon.setColorFilter(module.color)
         card.iconWrap.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(module.soft)
         }
-        view.focusScale(1.03f, 8f)
+        view.focusScale(1.08f, 12f)
         view.setOnClickListener { module.onClick() }
     }
 }
