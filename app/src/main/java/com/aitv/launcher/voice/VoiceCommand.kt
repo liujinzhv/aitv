@@ -26,6 +26,17 @@ sealed class VoiceCommand {
     /** 大模型给出的自由回答，直接念出来 */
     data class Say(val text: String) : VoiceCommand()
 
+    /** 大模型按「类型 / 模块 / 值」三元组解析出的设备操作，见 DeviceTools */
+    data class Device(
+        val type: String,
+        val module: String,
+        val value: String,
+        val key: String = ""
+    ) : VoiceCommand()
+
+    /** 大模型直接点名调用某个工具（device_action / open_app / play_local_music …） */
+    data class Tool(val name: String, val args: String) : VoiceCommand()
+
     /** 回到桌面 */
     object GoHome : VoiceCommand()
 
@@ -115,6 +126,12 @@ sealed class VoiceCommand {
             val channel = channelOf(text)
             if (channel.isNotBlank()) return Live(LiveAction.BY_NAME, channel)
 
+            // 2. 设备工具常用指令：本地直接判，省一次模型往返
+            tailOf(text, "播放视频", "打开视频", "看视频")?.let { return Device("播放", "本地视频", it) }
+            tailOf(text, "播放音乐", "播放歌曲", "听歌", "放首歌")?.let { return Device("播放", "本地音乐", it) }
+            tailOf(text, "换壁纸", "换个壁纸", "壁纸换成", "把壁纸换成")?.let { return Device("设置", "壁纸", it) }
+            tailOf(text, "打开应用", "打开软件")?.let { return Device("播放", "应用", it) }
+
             // 2. 音量与播放
             if (matches(text, "音量加", "音量加一点", "大声点", "大点声", "调大音量", "声音大点", "音量大")) {
                 return Player(PlayerAction.VOLUME_UP)
@@ -158,6 +175,12 @@ sealed class VoiceCommand {
 
         private fun matches(text: String, vararg keywords: String): Boolean =
             keywords.any { text.contains(it) }
+
+        /** 「播放视频小猪佩奇」→ 去掉前缀后的「小猪佩奇」，空则返回 null */
+        private fun tailOf(text: String, vararg prefixes: String): String? {
+            val head = prefixes.firstOrNull { text.startsWith(it) } ?: return null
+            return text.removePrefix(head).trim().takeIf { it.isNotEmpty() }
+        }
 
         private fun pageOf(text: String): VoiceCommand.Page? = when {
             matches(text, "音乐", "听歌", "歌") -> Page.MUSIC

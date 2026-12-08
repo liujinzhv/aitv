@@ -45,6 +45,19 @@ object VoiceExecutor {
                 is VoiceCommand.Player -> player(activity, command)
                 is VoiceCommand.Tell -> tell(command.text)
                 is VoiceCommand.Say -> command.text.ifBlank { "这个我还不太懂" }
+                is VoiceCommand.Device -> {
+                    val result = DeviceTools.run(
+                        activity,
+                        DeviceTools.Call(
+                            kind = DeviceTools.Kind.of(command.type) ?: DeviceTools.Kind.PLAY,
+                            module = DeviceTools.Module.of(command.module),
+                            value = command.value,
+                            key = command.key
+                        )
+                    )
+                    result.speech
+                }
+                is VoiceCommand.Tool -> DeviceTools.invoke(activity, command.name, command.args).speech
                 VoiceCommand.GoHome -> {
                     activity.startActivity(
                         Intent(activity, MainActivity::class.java).addFlags(
