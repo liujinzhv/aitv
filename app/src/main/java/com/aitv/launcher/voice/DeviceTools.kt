@@ -12,9 +12,27 @@ import com.aitv.launcher.model.LiveChannel
 import com.aitv.launcher.model.PhotoItem
 import com.aitv.launcher.model.VideoItem
 import com.aitv.launcher.player.MusicPlayer
+import com.aitv.launcher.ui.AllAppsActivity
+import com.aitv.launcher.ui.BrowserActivity
+import com.aitv.launcher.ui.DownloadActivity
+import com.aitv.launcher.ui.FarmActivity
+import com.aitv.launcher.ui.GalleryActivity
+import com.aitv.launcher.ui.GrowthActivity
+import com.aitv.launcher.ui.GrowthStoryActivity
+import com.aitv.launcher.ui.HomeworkActivity
 import com.aitv.launcher.ui.LiveActivity
+import com.aitv.launcher.ui.MainActivity
+import com.aitv.launcher.ui.MediaActivity
 import com.aitv.launcher.ui.MusicActivity
+import com.aitv.launcher.ui.ParentGrowthActivity
+import com.aitv.launcher.ui.PetHomeActivity
+import com.aitv.launcher.ui.QuizActivity
+import com.aitv.launcher.ui.SettingsActivity
+import com.aitv.launcher.ui.UsageActivity
+import com.aitv.launcher.ui.VideoActivity
 import com.aitv.launcher.ui.VideoPlayerActivity
+import com.aitv.launcher.ui.WordMatchActivity
+import com.aitv.launcher.ui.WordStudyActivity
 import com.aitv.launcher.util.WallpaperStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,25 +71,64 @@ object DeviceTools {
         VIDEO("本地视频"),
         MUSIC("本地音乐"),
         WALLPAPER("壁纸"),
-        SETTING("设置");
+        SETTING("设置"),
+        GROWTH("成长"),
+        MEDIA("媒体");
 
         companion object {
             fun of(raw: String): Module? {
                 val key = raw.trim()
                 if (key.isEmpty()) return null
                 val table = mapOf(
-                    "应用" to APP, "打开应用" to APP,
+                    "应用" to APP, "打开应用" to APP, "应用列表" to APP, "全部应用" to APP,
                     "直播" to LIVE, "频道" to LIVE, "直播频道" to LIVE,
                     "本地视频" to VIDEO, "视频" to VIDEO,
                     "本地音乐" to MUSIC, "音乐" to MUSIC, "歌曲" to MUSIC,
                     "壁纸" to WALLPAPER, "桌面壁纸" to WALLPAPER,
-                    "设置" to SETTING, "系统设置" to SETTING
+                    "设置" to SETTING, "系统设置" to SETTING, "设置页" to SETTING,
+                    "成长" to GROWTH, "成长模块" to GROWTH,
+                    "媒体" to MEDIA, "我的媒体" to MEDIA, "影视" to MEDIA
                 )
                 table[key]?.let { return it }
                 return entries.firstOrNull { it.name.equals(key, true) }
             }
         }
     }
+
+    /** 应用内页面的跳转目标：模块 + 页内名称 → Activity */
+    private data class PageTarget(
+        val module: Module?,
+        val aliases: List<String>,
+        val activity: Class<*>,
+        val title: String
+    )
+
+    private val PAGES: List<PageTarget> = listOf(
+        // 首页 / 桌面
+        PageTarget(null, listOf("首页", "桌面", "主页", "回桌面"), MainActivity::class.java, "首页"),
+        // 成长
+        PageTarget(Module.GROWTH, listOf("成长", "成长首页"), GrowthActivity::class.java, "成长"),
+        PageTarget(Module.GROWTH, listOf("萌宠家园", "宠物", "宠物乐园", "我的宠物"), PetHomeActivity::class.java, "萌宠家园"),
+        PageTarget(Module.GROWTH, listOf("开心农场", "农场", "种菜"), FarmActivity::class.java, "开心农场"),
+        PageTarget(Module.GROWTH, listOf("单词消消乐", "消消乐", "单词游戏"), WordMatchActivity::class.java, "单词消消乐"),
+        PageTarget(Module.GROWTH, listOf("知识挑战", "知识问答", "答题"), QuizActivity::class.java, "知识挑战"),
+        PageTarget(Module.GROWTH, listOf("预习复习", "单词学习", "背单词"), WordStudyActivity::class.java, "预习复习"),
+        PageTarget(Module.GROWTH, listOf("作业助手", "作业"), HomeworkActivity::class.java, "作业助手"),
+        PageTarget(Module.GROWTH, listOf("成长故事", "故事"), GrowthStoryActivity::class.java, "成长故事"),
+        PageTarget(Module.GROWTH, listOf("使用记录", "用眼记录"), UsageActivity::class.java, "使用记录"),
+        PageTarget(Module.GROWTH, listOf("家长设置", "家长中心"), ParentGrowthActivity::class.java, "家长设置"),
+        // 媒体
+        PageTarget(Module.MEDIA, listOf("媒体", "我的媒体", "媒体首页"), MediaActivity::class.java, "媒体"),
+        PageTarget(Module.MEDIA, listOf("视频", "影视", "电影", "片库"), VideoActivity::class.java, "视频"),
+        PageTarget(Module.MEDIA, listOf("音乐", "听歌", "歌曲库"), MusicActivity::class.java, "音乐"),
+        PageTarget(Module.MEDIA, listOf("相册", "照片", "图片"), GalleryActivity::class.java, "相册"),
+        // 直播 / 应用 / 设置 / 下载 / 浏览器
+        PageTarget(Module.LIVE, listOf("直播", "直播首页", "频道墙", "电视台"), LiveActivity::class.java, "直播"),
+        PageTarget(Module.APP, listOf("全部应用", "所有应用", "应用列表", "应用"), AllAppsActivity::class.java, "全部应用"),
+        PageTarget(Module.SETTING, listOf("设置", "设置页", "系统设置"), SettingsActivity::class.java, "设置"),
+        PageTarget(null, listOf("下载", "下载管理"), DownloadActivity::class.java, "下载"),
+        PageTarget(null, listOf("浏览器", "上网", "网页"), BrowserActivity::class.java, "浏览器")
+    )
 
     /** 执行结果：ok 表示动作真落地了，speech 是给小智念出来的一句话 */
     data class Result(val ok: Boolean, val speech: String)
@@ -91,21 +148,27 @@ object DeviceTools {
             "统一的设备操作入口：按 类型/模块/值 三元组执行打开应用、看直播、播放本地视频、播放本地音乐、更换壁纸、修改设置",
             prop(
                 "type", "string",
-                "打开=打开应用（模块固定为应用，值是应用名）；播放=看直播/播本地视频/播本地音乐；设置=换壁纸/改设置项",
+                "打开=打开应用或应用内页面（模块=成长/媒体时值是页内名称）；播放=看直播/播本地视频/播本地音乐；设置=换壁纸/改设置项",
                 listOf("打开", "播放", "设置")
             ) + "," +
                 prop(
                     "module", "string",
-                    "应用=打开已安装应用；直播=按频道名看直播；本地视频=播放视频文件；本地音乐=播放歌曲；壁纸=换首页壁纸；设置=改设置项",
-                    listOf("应用", "直播", "本地视频", "本地音乐", "壁纸", "设置")
+                    "应用=打开已安装应用或全部应用；成长=成长模块页面；媒体=媒体模块页面；直播=按频道名看直播；" +
+                        "本地视频=播放视频文件；本地音乐=播放歌曲；壁纸=换首页壁纸；设置=改设置项",
+                    listOf("应用", "成长", "媒体", "直播", "本地视频", "本地音乐", "壁纸", "设置")
                 ) + "," +
-                prop("value", "string", "应用名称 / 频道名 / 视频标题 / 歌名或歌手 / 图片名；设置模块也可写「变量名=值」") + "," +
+                prop("value", "string", "应用名称 / 页内名称（如 萌宠家园、音乐）/ 频道名 / 视频标题 / 歌名或歌手 / 图片名；设置模块填设置值") + "," +
                 prop("key", "string", "设置项变量名，仅 module=设置 时必填，例如 城市、每行应用数、播放模式"),
             "\"type\",\"module\""
         )
         val items = listOf(
             deviceAction,
             tool("open_app", "打开电视或手机上已安装的应用", prop("value", "string", "应用名，例如 哔哩哔哩"), "\"value\""),
+            tool(
+                "open_page", "打开应用内页面", prop("module", "string", "模块，例如 成长、媒体、应用、设置、直播", listOf("成长", "媒体", "应用", "设置", "直播")) + "," +
+                    prop("value", "string", "页内名称，例如 萌宠家园、开心农场、音乐、相册"),
+                "\"module\",\"value\""
+            ),
             tool("play_live_channel", "按频道名播放直播", prop("value", "string", "频道名，例如 CCTV1、湖南卫视"), "\"value\""),
             tool("play_local_video", "播放本地视频文件", prop("value", "string", "视频标题或文件名，例如 小猪佩奇"), "\"value\""),
             tool("play_local_music", "播放本地音乐", prop("value", "string", "歌名或歌手名"), "\"value\""),
@@ -123,11 +186,13 @@ object DeviceTools {
     /** 喂给模型的系统提示：工具怎么用 + 当前电视上真实存在的值 */
     fun promptHint(context: Context): String = buildString {
         appendLine("你可以调用设备工具，参数一律是「类型 + 模块 + 值」：")
-        appendLine("类型：打开（打开应用，模块固定为应用，值是应用名称）；播放（看直播 / 播本地视频 / 播本地音乐）；设置（换壁纸 / 改设置项）")
-        appendLine("模块：应用、直播、本地视频、本地音乐、壁纸、设置")
-        appendLine("值：应用名称、频道名、视频标题、歌名或歌手、图片名；设置模块填「变量名=值」")
-        appendLine("统一用 device_action(type, module, value, key)；也可以直接调 open_app / play_live_channel / play_local_video / play_local_music / set_wallpaper / set_setting。")
-        appendLine("示例：{\"type\":\"打开\",\"module\":\"应用\",\"value\":\"哔哩哔哩\"}；{\"type\":\"播放\",\"module\":\"直播\",\"value\":\"CCTV1\"}；{\"type\":\"设置\",\"module\":\"设置\",\"value\":\"西安\",\"key\":\"城市\"}")
+        appendLine("类型：打开（打开应用 / 应用内页面）；播放（看直播 / 播本地视频 / 播本地音乐）；设置（换壁纸 / 改设置项）")
+        appendLine("模块：应用、成长、媒体、直播、本地视频、本地音乐、壁纸、设置")
+        appendLine("值：应用名称、页内名称、频道名、视频标题、歌名或歌手、图片名；设置模块填设置值")
+        appendLine("应用内页面示例：打开 成长/萌宠家园、成长/开心农场、成长/单词消消乐、成长/知识挑战、成长/预习复习、成长/作业助手、成长/成长故事、成长/使用记录、成长/家长设置；" +
+            "媒体/视频、媒体/音乐、媒体/相册；应用/全部应用、设置/设置、直播/直播")
+        appendLine("统一用 device_action(type, module, value, key)；也可以直接调 open_app / open_page / play_live_channel / play_local_video / play_local_music / set_wallpaper / set_setting。")
+        appendLine("示例：{\"type\":\"打开\",\"module\":\"成长\",\"value\":\"萌宠家园\"}；{\"type\":\"打开\",\"module\":\"应用\",\"value\":\"哔哩哔哩\"}；{\"type\":\"播放\",\"module\":\"直播\",\"value\":\"CCTV1\"}；{\"type\":\"设置\",\"module\":\"设置\",\"value\":\"西安\",\"key\":\"城市\"}")
         val apps = runCatching { AppRepo.load(context).map { it.label }.distinct().take(40).joinToString("、") }
             .getOrDefault("")
         if (apps.isNotBlank()) appendLine("已安装应用：$apps")
@@ -162,6 +227,7 @@ object DeviceTools {
                 key = args.optString("key")
             )
             "open_app" -> Call(Kind.OPEN, Module.APP, args.optString("value").ifBlank { args.optString("app") }, "")
+            "open_page" -> Call(Kind.OPEN, Module.of(args.optString("module")), args.optString("value"), "")
             "play_live_channel", "play_live" -> Call(Kind.PLAY, Module.LIVE, args.optString("value").ifBlank { args.optString("channel") }, "")
             "play_local_video", "play_video" -> Call(Kind.PLAY, Module.VIDEO, args.optString("value").ifBlank { args.optString("video") }, "")
             "play_local_music", "play_music" -> Call(Kind.PLAY, Module.MUSIC, args.optString("value").ifBlank { args.optString("song") }, "")
@@ -175,9 +241,17 @@ object DeviceTools {
     /** 三元组调用：语音解析、网页接口都可以直接走这里 */
     fun run(activity: Activity, call: Call): Result {
         val value = call.value.trim()
-        // 类型=打开 时模块固定就是应用，模型没填模块也能走通
-        val module = call.module ?: if (call.kind == Kind.OPEN) Module.APP else null
+        val kind = call.kind
+        // 类型=打开 且没填模块时，按「应用」处理
+        val module = call.module ?: if (kind == Kind.OPEN) Module.APP else null
         return try {
+            // 打开：先看能不能对上应用内页面（成长/萌宠家园、媒体/音乐…），对不上再启动第三方应用
+            if (kind == Kind.OPEN) {
+                openPage(activity, module, value)?.let { return it }
+                if (module == Module.SETTING) return Result(false, "找不到这个页面：设置 / $value")
+                if (module == null || module == Module.APP) return openApp(activity, value)
+                return Result(false, "不知道要打开${module.label}里的哪一个，请给一个页内名称")
+            }
             when (module) {
                 Module.APP -> openApp(activity, value)
                 Module.LIVE -> playLive(activity, value)
@@ -185,12 +259,37 @@ object DeviceTools {
                 Module.MUSIC -> playMusic(activity, value)
                 Module.WALLPAPER -> setWallpaper(activity, value)
                 Module.SETTING -> applySetting(value, call.key)
-                null -> Result(false, "没说是哪个模块：应用、直播、本地视频、本地音乐、壁纸、设置")
+                Module.GROWTH, Module.MEDIA ->
+                    Result(false, "不知道要打开${module.label}里的哪一个，请给一个页内名称，例如 萌宠家园、音乐")
+                null -> Result(false, "没说是哪个模块：应用、直播、成长、媒体、本地视频、本地音乐、壁纸、设置")
             }
         } catch (t: Throwable) {
             App.log("工具执行失败 $call：${t.javaClass.simpleName}")
             Result(false, "执行失败：${t.javaClass.simpleName}")
         }
+    }
+
+    /**
+     * 打开应用内页面：模块 + 页内名称 → Activity。
+     * 返回 null 表示没对上，交给上层继续按应用名处理。
+     */
+    private fun openPage(activity: Activity, module: Module?, value: String): Result? {
+        if (value.isBlank()) {
+            // 只给了模块：直接进该模块首页
+            val home = PAGES.firstOrNull { it.module == module } ?: return null
+            activity.startActivity(Intent(activity, home.activity))
+            return Result(true, "打开${home.title}")
+        }
+        val key = normalize(value)
+        val candidates = PAGES.filter { module == null || it.module == module }
+        val hit = candidates.firstOrNull { p -> p.aliases.any { normalize(it) == key } }
+            ?: candidates.firstOrNull { p ->
+                p.aliases.any { a -> normalize(a).contains(key) || key.contains(normalize(a)) && normalize(a).length >= 2 }
+            }
+            ?: PAGES.firstOrNull { p -> p.aliases.any { normalize(it) == key } }
+            ?: return null
+        activity.startActivity(Intent(activity, hit.activity))
+        return Result(true, "打开${hit.title}")
     }
 
     data class Call(val kind: Kind, val module: Module?, val value: String, val key: String = "")

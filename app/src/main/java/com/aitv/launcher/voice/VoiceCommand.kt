@@ -154,6 +154,7 @@ sealed class VoiceCommand {
             }
 
             // 3. 应用内页面
+            pageJumpOf(text)?.let { return it }
             pageOf(text)?.let { return OpenPage(it) }
 
             // 4. 播报类问答
@@ -176,7 +177,24 @@ sealed class VoiceCommand {
         private fun matches(text: String, vararg keywords: String): Boolean =
             keywords.any { text.contains(it) }
 
-        /** 「播放视频小猪佩奇」→ 去掉前缀后的「小猪佩奇」，空则返回 null */
+        /** 「打开萌宠家园」「进入音乐」→ 打开 / 模块 / 页内名称 */
+        private fun pageJumpOf(text: String): VoiceCommand? {
+            val head = listOf("打开", "进入", "进", "去", "看看", "看一下").firstOrNull { text.startsWith(it) } ?: return null
+            val rest = text.removePrefix(head).trim()
+            if (rest.isEmpty()) return null
+            val growthPages = listOf(
+                "萌宠家园", "开心农场", "单词消消乐", "知识挑战", "预习复习",
+                "作业助手", "成长故事", "使用记录", "家长设置"
+            )
+            val mediaPages = listOf("视频", "影视", "音乐", "相册", "媒体")
+            val target = growthPages.firstOrNull { rest.contains(it) }
+                ?: mediaPages.firstOrNull { rest.contains(it) }
+                ?: return null
+            val module = if (growthPages.contains(target)) "成长" else "媒体"
+            return Device("打开", module, target)
+        }
+
+
         private fun tailOf(text: String, vararg prefixes: String): String? {
             val head = prefixes.firstOrNull { text.startsWith(it) } ?: return null
             return text.removePrefix(head).trim().takeIf { it.isNotEmpty() }
