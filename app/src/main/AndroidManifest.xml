@@ -213,6 +213,14 @@
             android:noHistory="true"
             android:theme="@style/VoiceTheme" />
 
+        <!-- 设备工具的 adb 自动化测试入口，正式使用不会进这个页面 -->
+        <activity
+            android:name=".voice.DeviceToolTestActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/VoiceTheme" />
+
         <service
             android:name=".voice.WakeService"
             android:exported="false"
