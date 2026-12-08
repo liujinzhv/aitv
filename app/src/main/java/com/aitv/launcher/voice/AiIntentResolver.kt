@@ -69,7 +69,7 @@ object AiIntentResolver {
             appendLine("{\"action\":\"home\"} 或 {\"action\":\"back\"}")
             appendLine("{\"action\":\"tell\",\"tell\":\"time\"|\"date\"|\"weather\"}")
             appendLine("{\"action\":\"say\",\"text\":\"回答内容\"}")
-            appendLine("{\"action\":\"device\",\"type\":\"播放|设置\",\"module\":\"应用|直播|本地视频|本地音乐|壁纸|设置\",\"value\":\"应用名/频道名/视频标题/歌名/图片名/设置值\",\"key\":\"设置变量名\"}")
+            appendLine("{\"action\":\"device\",\"type\":\"打开|播放|设置\",\"module\":\"应用|直播|本地视频|本地音乐|壁纸|设置\",\"value\":\"应用名/频道名/视频标题/歌名/图片名/设置值\",\"key\":\"设置变量名\"}")
             appendLine("{\"action\":\"tool\",\"tool\":\"工具名\",\"arguments\":{...}}  可用工具名见下方工具说明")
             appendLine("规则：能对上上面任何动作就输出对应动作；用户是闲聊、提问、问知识，就用 say，回答要口语化、简短，不超过 40 个字。")
             if (apps.isNotBlank()) appendLine("电视上已安装的应用：$apps")

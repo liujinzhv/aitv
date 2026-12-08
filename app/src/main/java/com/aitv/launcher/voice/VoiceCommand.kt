@@ -130,7 +130,7 @@ sealed class VoiceCommand {
             tailOf(text, "播放视频", "打开视频", "看视频")?.let { return Device("播放", "本地视频", it) }
             tailOf(text, "播放音乐", "播放歌曲", "听歌", "放首歌")?.let { return Device("播放", "本地音乐", it) }
             tailOf(text, "换壁纸", "换个壁纸", "壁纸换成", "把壁纸换成")?.let { return Device("设置", "壁纸", it) }
-            tailOf(text, "打开应用", "打开软件")?.let { return Device("播放", "应用", it) }
+            tailOf(text, "打开应用", "打开软件")?.let { return Device("打开", "应用", it) }
 
             // 2. 音量与播放
             if (matches(text, "音量加", "音量加一点", "大声点", "大点声", "调大音量", "声音大点", "音量大")) {
@@ -169,8 +169,8 @@ sealed class VoiceCommand {
             }
             if (matches(text, "返回", "退回去", "退出", "返回上一级")) return Back
 
-            // 6. 剩下的都当应用名，交给 VoiceExecutor 去已安装列表里找
-            return OpenApp(text)
+            // 6. 剩下的都当应用名，交给 DeviceTools 去已安装列表里找
+            return Device("打开", "应用", text)
         }
 
         private fun matches(text: String, vararg keywords: String): Boolean =

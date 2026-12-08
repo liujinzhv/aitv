@@ -36,6 +36,7 @@ object DeviceTools {
     /** 类型 */
     enum class Kind(val label: String) {
         PLAY("播放"),
+        OPEN("打开"),
         SET("设置");
 
         companion object {
@@ -88,13 +89,17 @@ object DeviceTools {
         val deviceAction = tool(
             "device_action",
             "统一的设备操作入口：按 类型/模块/值 三元组执行打开应用、看直播、播放本地视频、播放本地音乐、更换壁纸、修改设置",
-            prop("type", "string", "播放=打开应用/看直播/播视频/播音乐；设置=换壁纸/改设置项", listOf("播放", "设置")) + "," +
+            prop(
+                "type", "string",
+                "打开=打开应用（模块固定为应用，值是应用名）；播放=看直播/播本地视频/播本地音乐；设置=换壁纸/改设置项",
+                listOf("打开", "播放", "设置")
+            ) + "," +
                 prop(
                     "module", "string",
                     "应用=打开已安装应用；直播=按频道名看直播；本地视频=播放视频文件；本地音乐=播放歌曲；壁纸=换首页壁纸；设置=改设置项",
                     listOf("应用", "直播", "本地视频", "本地音乐", "壁纸", "设置")
                 ) + "," +
-                prop("value", "string", "应用名 / 频道名 / 视频标题 / 歌名或歌手 / 图片名；设置模块也可写「变量名=值」") + "," +
+                prop("value", "string", "应用名称 / 频道名 / 视频标题 / 歌名或歌手 / 图片名；设置模块也可写「变量名=值」") + "," +
                 prop("key", "string", "设置项变量名，仅 module=设置 时必填，例如 城市、每行应用数、播放模式"),
             "\"type\",\"module\""
         )
@@ -118,11 +123,11 @@ object DeviceTools {
     /** 喂给模型的系统提示：工具怎么用 + 当前电视上真实存在的值 */
     fun promptHint(context: Context): String = buildString {
         appendLine("你可以调用设备工具，参数一律是「类型 + 模块 + 值」：")
-        appendLine("类型：播放（打开应用 / 看直播 / 播本地视频 / 播本地音乐）；设置（换壁纸 / 改设置项）")
+        appendLine("类型：打开（打开应用，模块固定为应用，值是应用名称）；播放（看直播 / 播本地视频 / 播本地音乐）；设置（换壁纸 / 改设置项）")
         appendLine("模块：应用、直播、本地视频、本地音乐、壁纸、设置")
-        appendLine("值：应用名、频道名、视频标题、歌名或歌手、图片名；设置模块填「变量名=值」")
+        appendLine("值：应用名称、频道名、视频标题、歌名或歌手、图片名；设置模块填「变量名=值」")
         appendLine("统一用 device_action(type, module, value, key)；也可以直接调 open_app / play_live_channel / play_local_video / play_local_music / set_wallpaper / set_setting。")
-        appendLine("示例：{\"type\":\"播放\",\"module\":\"直播\",\"value\":\"CCTV1\"}；{\"type\":\"设置\",\"module\":\"壁纸\",\"value\":\"海边.jpg\"}；{\"type\":\"设置\",\"module\":\"设置\",\"value\":\"西安\",\"key\":\"城市\"}")
+        appendLine("示例：{\"type\":\"打开\",\"module\":\"应用\",\"value\":\"哔哩哔哩\"}；{\"type\":\"播放\",\"module\":\"直播\",\"value\":\"CCTV1\"}；{\"type\":\"设置\",\"module\":\"设置\",\"value\":\"西安\",\"key\":\"城市\"}")
         val apps = runCatching { AppRepo.load(context).map { it.label }.distinct().take(40).joinToString("、") }
             .getOrDefault("")
         if (apps.isNotBlank()) appendLine("已安装应用：$apps")
@@ -156,7 +161,7 @@ object DeviceTools {
                 value = args.optString("value"),
                 key = args.optString("key")
             )
-            "open_app" -> Call(Kind.PLAY, Module.APP, args.optString("value").ifBlank { args.optString("app") }, "")
+            "open_app" -> Call(Kind.OPEN, Module.APP, args.optString("value").ifBlank { args.optString("app") }, "")
             "play_live_channel", "play_live" -> Call(Kind.PLAY, Module.LIVE, args.optString("value").ifBlank { args.optString("channel") }, "")
             "play_local_video", "play_video" -> Call(Kind.PLAY, Module.VIDEO, args.optString("value").ifBlank { args.optString("video") }, "")
             "play_local_music", "play_music" -> Call(Kind.PLAY, Module.MUSIC, args.optString("value").ifBlank { args.optString("song") }, "")
@@ -170,8 +175,10 @@ object DeviceTools {
     /** 三元组调用：语音解析、网页接口都可以直接走这里 */
     fun run(activity: Activity, call: Call): Result {
         val value = call.value.trim()
+        // 类型=打开 时模块固定就是应用，模型没填模块也能走通
+        val module = call.module ?: if (call.kind == Kind.OPEN) Module.APP else null
         return try {
-            when (call.module) {
+            when (module) {
                 Module.APP -> openApp(activity, value)
                 Module.LIVE -> playLive(activity, value)
                 Module.VIDEO -> playVideo(activity, value)
