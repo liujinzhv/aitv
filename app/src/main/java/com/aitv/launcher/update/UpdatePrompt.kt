@@ -35,8 +35,9 @@ object UpdatePrompt {
         }
         checking = true
         if (manual) activity.toast("正在从 Gitee 检查最新版本…")
+        val pkg = activity.packageName
         Async.io {
-            val result = GiteeUpdate.latest()
+            val result = GiteeUpdate.latest(pkg)
             Prefs.updateCheckedAt = System.currentTimeMillis()
             activity.runOnUiThread {
                 checking = false
@@ -44,7 +45,14 @@ object UpdatePrompt {
                 result.fold(
                     onSuccess = { release ->
                         if (GiteeUpdate.isNewer(release.tag, BuildConfig.VERSION_NAME)) {
-                            showRelease(activity, release)
+                            if (release.channelMatched) {
+                                showRelease(activity, release)
+                            } else if (manual) {
+                                // 发行版只发了另一个渠道的包，不跨渠道提示下载
+                                activity.toast(
+                                    "Gitee 最新 ${release.tag} 未发布${channelLabel(pkg)}安装包，请到发布页查看"
+                                )
+                            }
                         } else if (manual) {
                             activity.toast(
                                 "当前 ${BuildConfig.VERSION_NAME}，Gitee 最新 ${release.tag}，无需更新"
@@ -65,7 +73,8 @@ object UpdatePrompt {
             append(release.name).append("\n\n")
             append(notes).append("\n\n")
             append("当前版本：").append(BuildConfig.VERSION_NAME)
-            if (release.apkUrl == null) append("\n本次发布没有 APK 附件，可打开发布页查看")
+            release.apkName?.let { append("\n安装包：").append(it) }
+            if (release.apkUrl == null) append("\n本次发布没有适配当前渠道的安装包，可打开发布页查看")
             else append("\n下载在后台进行，完成后自动打开系统安装器")
         }
         AlertDialog.Builder(activity, R.style.LightDialogTheme)
@@ -78,6 +87,9 @@ object UpdatePrompt {
             .setNegativeButton("稍后", null)
             .show()
     }
+
+    private fun channelLabel(packageName: String): String =
+        if (packageName.contains("tvapp", true)) "电视应用版" else "桌面版"
 
     private fun open(activity: Activity, url: String) {
         runCatching {
